@@ -106,8 +106,8 @@ func TestCSSSubsetPerTemplate(t *testing.T) {
 			data: render.ChapterPage{Site: site, Title: "章", Canonical: site.URL + "/book/matthew/1/", Book: book, Chapter: 1,
 				Verses:      []model.Verse{{ID: 1, LineIndex: 1, VerseRef: "1", Type: "verse", Text: "亚巴郎之子"}, {ID: 2, LineIndex: 2, Type: "note", Text: "注释"}},
 				AIFunctions: []render.AIFunction{{Key: "summary", Name: "经文总结"}}},
-			want:    []string{".verse .vt", ".is-target", ".chapter-nav-bottom", ".ai-actions", ".ai-btn"},
-			notWant: []string{".testament-title", ".search-form", ".recent-page", ".ai-panel{", ".ai-content .ai-refs", "@keyframes dotpulse"},
+			want:    []string{".verse .vt", ".chapter-nav-bottom", ".ai-actions", ".ai-btn", ".back-to-top"},
+			notWant: []string{".testament-title", ".search-form", ".recent-page", ".ai-panel{", ".ai-content .ai-refs", "@keyframes dotpulse", ".is-target", ".verse:target"},
 		},
 		"search.html": {
 			data: render.SearchPage{Site: site, Title: "搜索", Canonical: site.URL + "/search", Query: "玛窦", Books: []render.SearchBookHit{{ID: 1, Slug: "matthew", Name: "玛窦福音"}},
@@ -281,6 +281,15 @@ func TestPublicPagesHaveNoFooter(t *testing.T) {
 			if strings.Contains(string(html), unwanted) {
 				t.Errorf("%s: footer markup remains (%q)", name, unwanted)
 			}
+		}
+		if n := strings.Count(string(html), `id="back-to-top"`); n != 1 {
+			t.Errorf("%s: back-to-top count = %d, want 1", name, n)
+		}
+		if !strings.Contains(string(html), `class="back-to-top"`) || !strings.Contains(string(html), `aria-label="返回顶部"`) {
+			t.Errorf("%s: back-to-top markup missing", name)
+		}
+		if strings.Contains(string(html), "is-target") || strings.Contains(string(html), "verse:target") {
+			t.Errorf("%s: verse target highlight remains", name)
 		}
 	}
 }

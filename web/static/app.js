@@ -58,6 +58,7 @@
     if (!chapter) return null;
     var line = toNonNegativeInt(obj.line);
     if (line < 0) return null;
+    var offset = typeof obj.offset === 'number' && isFinite(obj.offset) ? Math.round(obj.offset) : null;
     var ts = typeof obj.ts === 'number' && isFinite(obj.ts) && obj.ts > 0 ? obj.ts : 0;
     if (!ts) return null;
     return {
@@ -65,6 +66,7 @@
       bookName: bookName,
       chapter: chapter,
       line: line,
+      offset: offset,
       path: obj.path,
       ts: ts
     };
@@ -210,21 +212,19 @@
     if (!bookName || !chapter) return;
     var path = location.pathname;
 
-    var currentLine = null;
     var initialDone = false;
     var scrollTimer = null;
 
     function verseByLine(line) {
       return document.getElementById('v-' + line);
     }
-    function markTarget(el) {
-      verses.forEach(function (v) { v.classList.remove('is-target'); });
-      if (el) el.classList.add('is-target');
-    }
-    function computeCurrentLine() {
+    function readingLinePx() {
       var header = document.querySelector('.site-header');
       var headerH = header ? header.getBoundingClientRect().height : 0;
-      var readingLine = headerH + Math.min(window.innerHeight * 0.22, 140);
+      return headerH + Math.min(window.innerHeight * 0.22, 140);
+    }
+    function computePosition() {
+      var readingLine = readingLinePx();
       var best = null;
       for (var i = 0; i < verses.length; i++) {
         var rect = verses[i].getBoundingClientRect();
@@ -232,15 +232,20 @@
       }
       if (!best) best = verses[verses.length - 1];
       var line = toNonNegativeInt(best.getAttribute('data-line'));
-      return line >= 0 ? line : null;
+      if (line < 0) return null;
+      return {
+        line: line,
+        offset: Math.round(best.getBoundingClientRect().top - readingLine)
+      };
     }
-    function persist(line) {
-      if (line === null || line < 0) return;
+    function persist(pos) {
+      if (!pos || pos.line === null || pos.line < 0) return;
       saveReadingEntry({
         bookSlug: bookSlug,
         bookName: bookName,
         chapter: chapter,
-        line: line,
+        line: pos.line,
+        offset: pos.offset,
         path: path,
         ts: Date.now()
       });
@@ -248,6 +253,7 @@
 
     // Restore: hash #v-N takes priority; otherwise same-path saved progress.
     var targetEl = null;
+    var restoreOffset = null;
     var m = /^#v-(\d+)$/.exec(location.hash || '');
     if (m) {
       var hashEl = verseByLine(parseInt(m[1], 10));
@@ -257,23 +263,28 @@
       var prog = getProgress();
       if (prog && prog.path === path) {
         var progEl = verseByLine(prog.line);
-        if (progEl) targetEl = progEl;
+        if (progEl) {
+          targetEl = progEl;
+          if (typeof prog.offset === 'number' && isFinite(prog.offset)) restoreOffset = prog.offset;
+        }
       }
     }
     if (targetEl) {
-      markTarget(targetEl);
-      currentLine = toNonNegativeInt(targetEl.getAttribute('data-line'));
-      try {
-        targetEl.scrollIntoView({ block: 'center' });
-      } catch (e) {
-        try { targetEl.scrollIntoView(); } catch (e2) {}
+      if (restoreOffset === null) {
+        try {
+          targetEl.scrollIntoView({ block: 'center' });
+        } catch (e) {
+          try { targetEl.scrollIntoView(); } catch (e2) {}
+        }
+      } else {
+        var delta = targetEl.getBoundingClientRect().top - readingLinePx() - restoreOffset;
+        try { window.scrollTo(0, Math.max(0, window.scrollY + delta)); } catch (e3) {}
       }
     }
 
     // Save initial position after 500ms.
     setTimeout(function () {
-      if (currentLine === null) currentLine = computeCurrentLine();
-      persist(currentLine);
+      persist(computePosition());
       initialDone = true;
     }, 500);
 
@@ -282,11 +293,7 @@
       if (scrollTimer) return;
       scrollTimer = setTimeout(function () {
         scrollTimer = null;
-        var line = computeCurrentLine();
-        if (line !== null) {
-          currentLine = line;
-          persist(line);
-        }
+        persist(computePosition());
       }, 250);
     }
     window.addEventListener('scroll', onScroll, { passive: true });
@@ -406,6 +413,31 @@
     render();
   }
 
+  /* ---------- Back to top ---------- */
+  function initBackToTop() {
+    var btn = document.getElementById('back-to-top');
+    if (!btn) return;
+    function update() {
+      var y = window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0;
+      btn.hidden = y < 320;
+    }
+    function goTop() {
+      var reduce = false;
+      try {
+        reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      } catch (e) {}
+      try {
+        window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
+      } catch (e) {
+        window.scrollTo(0, 0);
+      }
+    }
+    window.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update, { passive: true });
+    btn.addEventListener('click', goTop);
+    update();
+  }
+
   /* ---------- Lazy AI panel script loader ---------- */
   function initAILoader() {
     var root = document.querySelector('main[data-ai-script]');
@@ -514,6 +546,7 @@
     initChapterProgress();
     initHomeReading();
     initRecentPage();
+    initBackToTop();
     initAILoader();
     initLazyPrefetch();
     initKeyboardNav();
