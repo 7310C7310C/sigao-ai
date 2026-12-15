@@ -406,6 +406,64 @@
     render();
   }
 
+  /* ---------- Lazy AI panel script loader ---------- */
+  function initAILoader() {
+    var root = document.querySelector('main[data-ai-script]');
+    if (!root) return;
+    var scriptURL = root.getAttribute('data-ai-script');
+    var buttons = toArray(document.querySelectorAll('.ai-btn[data-ai-function]'));
+    if (!scriptURL || !buttons.length) return;
+    var state = 'idle';
+    var pendingBtn = null;
+
+    function ready() {
+      return !!(window.SigaoAI && typeof window.SigaoAI.open === 'function');
+    }
+    function activate(btn) {
+      if (!ready()) return;
+      window.SigaoAI.open(btn);
+    }
+    function load() {
+      if (state === 'loading' || state === 'ready') return;
+      state = 'loading';
+      var s = document.createElement('script');
+      s.src = scriptURL;
+      s.async = true;
+      s.onload = function () {
+        if (ready()) {
+          state = 'ready';
+          if (pendingBtn) {
+            var btn = pendingBtn;
+            pendingBtn = null;
+            activate(btn);
+          }
+        } else {
+          state = 'failed';
+          pendingBtn = null;
+        }
+      };
+      s.onerror = function () {
+        state = 'failed';
+        pendingBtn = null;
+      };
+      document.head.appendChild(s);
+    }
+    buttons.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        if (ready()) {
+          activate(btn);
+          return;
+        }
+        if (state === 'failed') state = 'idle';
+        pendingBtn = btn;
+        load();
+      });
+      btn.addEventListener('mouseenter', load, { once: true });
+      btn.addEventListener('focus', load, { once: true });
+      btn.addEventListener('touchstart', load, { passive: true, once: true });
+    });
+  }
+
   /* ---------- Lazy next-chapter prefetch ---------- */
   function initLazyPrefetch() {
     var root = document.querySelector('main[data-book-slug][data-chapter]');
@@ -454,6 +512,7 @@
     initChapterProgress();
     initHomeReading();
     initRecentPage();
+    initAILoader();
     initLazyPrefetch();
     initKeyboardNav();
   }

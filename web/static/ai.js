@@ -313,16 +313,15 @@
       });
     }
 
-    buttons.forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var fn = btn.getAttribute('data-ai-function');
-        if (!fn) return;
-        lastFn = fn;
-        lastLabel = (btn.textContent || '').trim() || fn;
-        openPanel(btn);
-        generate(false);
-      });
-    });
+    function activate(btn) {
+      var fn = btn.getAttribute('data-ai-function');
+      if (!fn) return;
+      lastFn = fn;
+      lastLabel = (btn.textContent || '').trim() || fn;
+      openPanel(btn);
+      generate(false);
+    }
+    window.SigaoAI = { open: activate };
 
     if (regenBtn) {
       regenBtn.addEventListener('click', function () {

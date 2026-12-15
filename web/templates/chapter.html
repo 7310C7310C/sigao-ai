@@ -6,7 +6,7 @@
 </head>
 <body class="page-chapter">
 {{template "site_header" .}}
-<main id="main" class="chapter-main" data-book-id="{{.Book.ID}}" data-book-slug="{{.Book.Slug}}" data-book-name="{{.Book.Name}}" data-chapter="{{.Chapter}}" data-prev-url="{{.PrevURL}}" data-next-url="{{.NextURL}}">
+<main id="main" class="chapter-main" data-book-id="{{.Book.ID}}" data-book-slug="{{.Book.Slug}}" data-book-name="{{.Book.Name}}" data-chapter="{{.Chapter}}" data-prev-url="{{.PrevURL}}" data-next-url="{{.NextURL}}" data-ai-script="{{.Site.AssetAIJS}}">
   <div class="container">
     <article class="chapter-page">
       <nav class="breadcrumb" aria-label="面包屑">
@@ -95,6 +95,5 @@
 </main>
 {{template "site_footer" .}}
 <script src="{{.Site.AssetJS}}" defer></script>
-<script src="{{.Site.AssetAIJS}}" defer></script>
 </body>
 </html>
