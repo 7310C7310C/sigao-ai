@@ -1448,7 +1448,7 @@ func TestServiceCacheHitRerendersLegacyHTML(t *testing.T) {
 	}
 }
 
-func TestServiceSendsDefaultSystemPrompt(t *testing.T) {
+func TestServicePrependsDefaultSystemPromptForUpstream(t *testing.T) {
 	st, bookID := setupTestStore(t)
 	reqCh := make(chan map[string]any, 1)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -1469,22 +1469,21 @@ func TestServiceSendsDefaultSystemPrompt(t *testing.T) {
 	}
 	body := <-reqCh
 	raw, ok := body["messages"].([]any)
-	if !ok || len(raw) != 2 {
-		t.Fatalf("messages = %#v, want system + user", body["messages"])
+	if !ok || len(raw) != 1 {
+		t.Fatalf("messages = %#v, want one combined user message", body["messages"])
 	}
-	msg := func(v any) (role, content string) {
-		m, _ := v.(map[string]any)
-		return fmt.Sprint(m["role"]), fmt.Sprint(m["content"])
+	m, _ := raw[0].(map[string]any)
+	role, content := fmt.Sprint(m["role"]), fmt.Sprint(m["content"])
+	if role != "user" {
+		t.Errorf("role = %q, want user (upstream ignores system role)", role)
 	}
-	sysRole, sysContent := msg(raw[0])
-	userRole, userContent := msg(raw[1])
-	if sysRole != "system" || !strings.Contains(sysContent, "你是一位精通天主教教理和思高圣经") || !strings.Contains(sysContent, "不以表格形式展示内容") {
-		t.Errorf("system message missing shared default: role=%q content=%q", sysRole, sysContent)
+	if !strings.Contains(content, "你是一位精通天主教教理和思高圣经") || !strings.Contains(content, "不以表格形式展示内容") {
+		t.Errorf("combined user message missing shared default: %q", content)
 	}
-	if userRole != "user" || !strings.Contains(userContent, "三百字以下总结以下经文") {
-		t.Errorf("user message missing task: role=%q content=%q", userRole, userContent)
+	if !strings.Contains(content, "三百字以下总结以下经文") {
+		t.Errorf("combined user message missing task: %q", content)
 	}
-	if strings.Contains(userContent, "你是一位精通天主教教理") || strings.Contains(userContent, "不以表格形式展示内容") {
-		t.Errorf("user message still duplicates shared persona/rules: %q", userContent)
+	if strings.Count(content, "你是一位精通天主教教理") != 1 {
+		t.Errorf("shared persona should appear exactly once: %q", content)
 	}
 }

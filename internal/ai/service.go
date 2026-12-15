@@ -154,7 +154,7 @@ func computeInputHash(versesText string) string {
 }
 
 func computePromptHash(model string, temperature, topP float64, systemTemplate, functionTemplate string) string {
-	payload := fmt.Sprintf("sigao-ai-prompt-v1\x00%s\x00%g\x00%g\x00%s\x00%s",
+	payload := fmt.Sprintf("sigao-ai-prompt-v2\x00%s\x00%g\x00%g\x00%s\x00%s",
 		model, temperature, topP, systemTemplate, functionTemplate)
 	sum := sha256.Sum256([]byte(payload))
 	return hex.EncodeToString(sum[:])
@@ -257,14 +257,16 @@ func (s *Service) Generate(ctx context.Context, bookID int64, chapter int, funct
 		}
 	}
 
-	messages := make([]chatMessage, 0, 2)
-	if systemTemplate != "" {
-		messages = append(messages, chatMessage{Role: "system", Content: systemTemplate})
+	// Magisterium's OpenAI-compatible endpoint ignores the system role (verified
+	// with a marker probe; system tokens are not honored as instructions). Apply
+	// the editable default system prompt by prepending it to the single user
+	// message so persona/rules actually take effect while function prompts stay
+	// clean and free of duplicated text.
+	userContent := renderPromptTemplate(functionTemplate, versesText, book.Name, chapter)
+	if strings.TrimSpace(systemTemplate) != "" {
+		userContent = systemTemplate + "\n\n" + userContent
 	}
-	messages = append(messages, chatMessage{
-		Role:    "user",
-		Content: renderPromptTemplate(functionTemplate, versesText, book.Name, chapter),
-	})
+	messages := []chatMessage{{Role: "user", Content: userContent}}
 
 	key := fmt.Sprintf("%d:%d:%s:%s:%s:%s", bookID, chapter, functionType, lang, inputHash, promptHash)
 
