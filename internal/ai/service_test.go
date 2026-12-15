@@ -1487,3 +1487,51 @@ func TestServicePrependsDefaultSystemPromptForUpstream(t *testing.T) {
 		t.Errorf("shared persona should appear exactly once: %q", content)
 	}
 }
+
+func TestEnsureAnswerOpening(t *testing.T) {
+	body := "## 阅读\n\n正文内容。"
+	out := EnsureAnswerOpening(body)
+	if !strings.HasPrefix(out, FixedAnswerOpening+"\n\n") || strings.Count(out, FixedAnswerOpening) != 1 {
+		t.Errorf("opening not prepended once: %q", out)
+	}
+	if out2 := EnsureAnswerOpening(out); out2 != out {
+		t.Errorf("opening not idempotent: %q", out2)
+	}
+	withOld := FixedAnswerOpening + "\n\n" + body
+	if got := EnsureAnswerOpening(withOld); strings.Count(got, FixedAnswerOpening) != 1 {
+		t.Errorf("old opening not deduplicated: %q", got)
+	}
+	withBold := "**" + FixedAnswerOpening + "**\n\n" + body
+	if got := EnsureAnswerOpening(withBold); strings.Count(got, FixedAnswerOpening) != 1 {
+		t.Errorf("bold opening not deduplicated: %q", got)
+	}
+	if got := EnsureAnswerOpening(""); got != FixedAnswerOpening {
+		t.Errorf("empty answer opening = %q", got)
+	}
+}
+
+func TestServiceContentHTMLHasFixedOpening(t *testing.T) {
+	st, bookID := setupTestStore(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"正文内容"}}],"usage":{"total_tokens":5}}`)
+	}))
+	defer srv.Close()
+	svc := NewService(testConfig(srv.URL, false), st)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	res, err := svc.Generate(ctx, bookID, 1, "summary", "zh", false, nil)
+	if err != nil {
+		t.Fatalf("generate: %v", err)
+	}
+	if !strings.Contains(res.ContentHTML, FixedAnswerOpening) || strings.Count(res.ContentHTML, FixedAnswerOpening) != 1 {
+		t.Errorf("fixed opening missing/duplicated in HTML: %q", res.ContentHTML)
+	}
+	cached, err := svc.Generate(ctx, bookID, 1, "summary", "zh", false, nil)
+	if err != nil {
+		t.Fatalf("cache hit: %v", err)
+	}
+	if !cached.Cached || strings.Count(cached.ContentHTML, FixedAnswerOpening) != 1 {
+		t.Errorf("cached fixed opening mismatch: cached=%v html=%q", cached.Cached, cached.ContentHTML)
+	}
+}

@@ -206,3 +206,40 @@ func citationURL(raw string) (string, bool) {
 	}
 	return u.String(), true
 }
+
+// FixedAnswerOpening is inserted by the server instead of asking the model to
+// reproduce a fixed opening sentence (models occasionally omit it).
+const FixedAnswerOpening = "以下回答由 Magisterium AI 提供，严格依据《天主教教理》和教会权威文件，但不能取代神父或教会训导权，如有疑问请咨询教会牧者。"
+
+func stripLeadingAnswerOpening(md string) string {
+	s := strings.TrimSpace(strings.ReplaceAll(md, "\r\n", "\n"))
+	if s == "" {
+		return s
+	}
+	cut := len(s)
+	if i := strings.Index(s, "\n\n"); i >= 0 {
+		cut = i
+	} else if i := strings.IndexByte(s, '\n'); i >= 0 {
+		cut = i
+	}
+	first := strings.Trim(s[:cut], " \t\r\n#>*_`")
+	if strings.Contains(first, "Magisterium AI") || strings.HasPrefix(first, "以下回答由") {
+		rest := s
+		if cut < len(s) {
+			rest = strings.TrimLeft(s[cut:], "\n")
+		}
+		return strings.TrimSpace(rest)
+	}
+	return s
+}
+
+// EnsureAnswerOpening strips any model-provided fixed opening paragraph and
+// prepends the canonical opening exactly once. It is used for fresh output,
+// streaming snapshots and cache-hit re-rendering.
+func EnsureAnswerOpening(md string) string {
+	s := stripLeadingAnswerOpening(md)
+	if strings.TrimSpace(s) == "" {
+		return FixedAnswerOpening
+	}
+	return FixedAnswerOpening + "\n\n" + s
+}

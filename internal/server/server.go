@@ -314,7 +314,7 @@ func (s *Server) handleAIGenerate(w http.ResponseWriter, r *http.Request) {
 		if time.Since(lastSnapshot) < 200*time.Millisecond && len(raw)-lastSnapshotLen < 256 {
 			return
 		}
-		html := ai.RenderMarkdown(cleaned, 0)
+		html := ai.RenderMarkdown(ai.EnsureAnswerOpening(cleaned), 0)
 		if html == "" {
 			return
 		}
