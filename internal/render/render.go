@@ -31,7 +31,7 @@ func New() (*Renderer, error) {
 		sum := sha256.Sum256(b)
 		hashes[name] = hex.EncodeToString(sum[:])[:10]
 	}
-	version := hashes["app.css"] + hashes["app.js"]
+	version := hashes["app.css"] + hashes["app.js"] + hashes["favicon.svg"]
 	tmpl, err := template.New("").ParseFS(web.FS, "templates/*.html")
 	if err != nil {
 		return nil, fmt.Errorf("parse templates: %w", err)

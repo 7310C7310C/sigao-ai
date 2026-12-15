@@ -5,7 +5,7 @@
 <meta name="theme-color" content="#f8f2ea">
 <meta name="description" content="{{.Site.Description}}">
 <title>{{.Title}}</title>
-<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg?v={{.Site.AssetVersion}}">
 <script src="{{.Site.AssetBootJS}}"></script>
 <link rel="stylesheet" href="{{.Site.AssetCSS}}">
 {{end}}
@@ -60,7 +60,7 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#7c1f2d">
 <title>{{.Title}}</title>
-<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg?v={{.Site.AssetVersion}}">
 <script src="{{.Site.AssetBootJS}}"></script>
 <link rel="stylesheet" href="{{.Site.AdminCSS}}">
 {{end}}
