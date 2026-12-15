@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/7310C7310C/sigao-ai/internal/config"
 	"github.com/7310C7310C/sigao-ai/internal/model"
 	"github.com/7310C7310C/sigao-ai/internal/render"
 )
@@ -54,5 +55,25 @@ func TestRenderAllTemplates(t *testing.T) {
 		if len(b) == 0 || !strings.Contains(strings.ToLower(string(b)), "<html") {
 			t.Errorf("render %s: suspicious output (%d bytes)", name, len(b))
 		}
+	}
+}
+
+func TestSiteInlineCriticalAssets(t *testing.T) {
+	r, err := render.New()
+	if err != nil {
+		t.Fatalf("render.New: %v", err)
+	}
+	site := r.Site(&config.Config{SiteURL: "https://sigao.app"})
+	if site.BootHash == "" || !strings.Contains(site.CSP, "sha256-"+site.BootHash) {
+		t.Fatalf("CSP missing boot hash: hash=%q csp=%q", site.BootHash, site.CSP)
+	}
+	if !strings.Contains(string(site.InlineCSS), "--accent:#7c1f2d") {
+		t.Error("InlineCSS does not include palette")
+	}
+	if !strings.Contains(string(site.BootInline), "sigao.theme") {
+		t.Error("BootInline does not include theme bootstrap")
+	}
+	if site.AssetAIJS == "" {
+		t.Error("AssetAIJS empty")
 	}
 }

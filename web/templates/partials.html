@@ -6,8 +6,8 @@
 <meta name="description" content="{{.Site.Description}}">
 <title>{{.Title}}</title>
 <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg?v={{.Site.AssetVersion}}">
-<script src="{{.Site.AssetBootJS}}"></script>
-<link rel="stylesheet" href="{{.Site.AssetCSS}}">
+<script>{{.Site.BootInline}}</script>
+<style>{{.Site.InlineCSS}}</style>
 {{end}}
 
 {{define "site_header"}}

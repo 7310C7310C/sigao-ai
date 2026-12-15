@@ -4,6 +4,7 @@ package render
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"fmt"
 	"html/template"
@@ -15,15 +16,19 @@ import (
 
 // Renderer holds the parsed template set and asset version information.
 type Renderer struct {
-	templates *template.Template
-	hashes    map[string]string
-	version   string
+	templates  *template.Template
+	hashes     map[string]string
+	version    string
+	inlineCSS  template.CSS
+	bootInline template.JS
+	bootHash   string
+	csp        string
 }
 
 // New parses all templates from the embedded filesystem.
 func New() (*Renderer, error) {
 	hashes := map[string]string{}
-	for _, name := range []string{"app.css", "app.js", "boot.js", "admin.css", "admin.js", "favicon.svg"} {
+	for _, name := range []string{"app.css", "app.js", "ai.js", "boot.js", "admin.css", "admin.js", "favicon.svg"} {
 		b, err := web.FS.ReadFile("static/" + name)
 		if err != nil {
 			return nil, fmt.Errorf("read static %s: %w", name, err)
@@ -31,12 +36,33 @@ func New() (*Renderer, error) {
 		sum := sha256.Sum256(b)
 		hashes[name] = hex.EncodeToString(sum[:])[:10]
 	}
-	version := hashes["app.css"] + hashes["app.js"] + hashes["favicon.svg"]
+	version := hashes["app.css"] + hashes["app.js"] + hashes["ai.js"] + hashes["boot.js"] + hashes["favicon.svg"]
+
+	cssBytes, err := web.FS.ReadFile("static/app.css")
+	if err != nil {
+		return nil, fmt.Errorf("read app.css: %w", err)
+	}
+	bootBytes, err := web.FS.ReadFile("static/boot.js")
+	if err != nil {
+		return nil, fmt.Errorf("read boot.js: %w", err)
+	}
+	bootSum := sha256.Sum256(bootBytes)
+	bootHash := base64.StdEncoding.EncodeToString(bootSum[:])
+	csp := "default-src 'self'; script-src 'self' 'sha256-" + bootHash + "'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'"
+
 	tmpl, err := template.New("").ParseFS(web.FS, "templates/*.html")
 	if err != nil {
 		return nil, fmt.Errorf("parse templates: %w", err)
 	}
-	return &Renderer{templates: tmpl, hashes: hashes, version: version}, nil
+	return &Renderer{
+		templates:  tmpl,
+		hashes:     hashes,
+		version:    version,
+		inlineCSS:  template.CSS(cssBytes),
+		bootInline: template.JS(bootBytes),
+		bootHash:   bootHash,
+		csp:        csp,
+	}, nil
 }
 
 // Site returns the global site metadata for a configuration.
@@ -52,10 +78,15 @@ func (r *Renderer) Site(cfg *config.Config) Site {
 		URL:          siteURL,
 		AssetCSS:     "/assets/app.css?v=" + r.hashes["app.css"],
 		AssetJS:      "/assets/app.js?v=" + r.hashes["app.js"],
+		AssetAIJS:    "/assets/ai.js?v=" + r.hashes["ai.js"],
 		AssetBootJS:  "/assets/boot.js?v=" + r.hashes["boot.js"],
 		AdminCSS:     "/assets/admin.css?v=" + r.hashes["admin.css"],
 		AdminJS:      "/assets/admin.js?v=" + r.hashes["admin.js"],
 		AssetVersion: v,
+		InlineCSS:    r.inlineCSS,
+		BootInline:   r.bootInline,
+		BootHash:     r.bootHash,
+		CSP:          r.csp,
 	}
 }
 

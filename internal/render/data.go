@@ -14,10 +14,15 @@ type Site struct {
 	URL          string
 	AssetCSS     string
 	AssetJS      string
+	AssetAIJS    string
 	AssetBootJS  string
 	AdminCSS     string
 	AdminJS      string
 	AssetVersion string
+	InlineCSS    template.CSS
+	BootInline   template.JS
+	BootHash     string
+	CSP          string
 }
 
 // BookGroup is a category group inside a testament.
