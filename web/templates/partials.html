@@ -1,0 +1,101 @@
+{{define "site_head"}}
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#f7f3ea">
+<meta name="description" content="{{.Site.Description}}">
+<title>{{.Title}}</title>
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<script src="{{.Site.AssetBootJS}}"></script>
+<link rel="stylesheet" href="{{.Site.AssetCSS}}">
+{{end}}
+
+{{define "site_header"}}
+<a class="skip-link" href="#main">跳到正文</a>
+<header class="site-header">
+  <div class="header-inner">
+    <a class="brand" href="/" aria-label="{{.Site.Title}} 首页">
+      <span class="brand-mark" aria-hidden="true">思</span>
+      <span class="brand-text">{{.Site.Title}}</span>
+    </a>
+    <form class="header-search" action="/search" method="get" role="search">
+      <label class="sr-only" for="site-q">搜索书卷或经文</label>
+      <input id="site-q" type="search" name="q" placeholder="搜索书卷或经文…" autocomplete="off" enterkeyhint="search">
+      <button type="submit" class="search-submit" aria-label="搜索">搜索</button>
+    </form>
+    <button type="button" id="settings-toggle" class="settings-toggle" aria-label="阅读设置" aria-expanded="false" aria-controls="settings-panel"><span aria-hidden="true">Aa</span></button>
+    <div id="settings-panel" class="settings-panel" hidden>
+      <div class="setting-group">
+        <p class="setting-label">字号</p>
+        <div class="segmented">
+          <button type="button" data-action="font-size" data-size="14" aria-pressed="false">小</button>
+          <button type="button" data-action="font-size" data-size="18" aria-pressed="false">默认</button>
+          <button type="button" data-action="font-size" data-size="22" aria-pressed="false">大</button>
+        </div>
+      </div>
+      <div class="setting-group">
+        <p class="setting-label">主题</p>
+        <div class="segmented">
+          <button type="button" data-action="theme" data-theme="light" aria-pressed="false">日间</button>
+          <button type="button" data-action="theme" data-theme="dark" aria-pressed="false">夜间</button>
+        </div>
+      </div>
+      <a class="settings-link" href="/recent/">最近阅读 →</a>
+    </div>
+  </div>
+</header>
+{{end}}
+
+{{define "site_footer"}}
+<footer class="site-footer">
+  <div class="footer-inner">
+    <p class="footer-brand">{{.Site.Title}}</p>
+    <p class="footer-note">天主教思高圣经在线阅读 · 经文与 AI 内容仅供参考，请以教会训导与圣经原文为准。</p>
+    <p class="footer-links"><a href="/">首页</a><span aria-hidden="true">·</span><a href="/search">搜索</a><span aria-hidden="true">·</span><a href="/recent/">最近阅读</a></p>
+    <p class="footer-fine">阅读记录与设置仅保存在当前浏览器。</p>
+  </div>
+</footer>
+{{end}}
+
+{{define "admin_head"}}
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#35578f">
+<title>{{.Title}}</title>
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<script src="{{.Site.AssetBootJS}}"></script>
+<link rel="stylesheet" href="{{.Site.AdminCSS}}">
+{{end}}
+
+{{define "admin_nav"}}
+<header class="admin-topbar">
+  <div class="admin-topbar-inner">
+    <a class="admin-brand" href="/admin/">
+      <span class="admin-brand-mark" aria-hidden="true">思</span>
+      <span>管理后台</span>
+    </a>
+    <nav class="admin-nav" aria-label="后台导航">
+      <a class="admin-nav-link{{if or (eq .Active "") (eq .Active "dashboard") (eq .Active "/admin/")}} is-active{{end}}" href="/admin/"{{if or (eq .Active "") (eq .Active "dashboard") (eq .Active "/admin/")}} aria-current="page"{{end}}>概览</a>
+      <a class="admin-nav-link{{if or (eq .Active "import") (eq .Active "/admin/import")}} is-active{{end}}" href="/admin/import"{{if or (eq .Active "import") (eq .Active "/admin/import")}} aria-current="page"{{end}}>圣经导入</a>
+      <a class="admin-nav-link{{if or (eq .Active "prompts") (eq .Active "/admin/prompts")}} is-active{{end}}" href="/admin/prompts"{{if or (eq .Active "prompts") (eq .Active "/admin/prompts")}} aria-current="page"{{end}}>提示词</a>
+      <a class="admin-nav-link{{if or (eq .Active "ai-results") (eq .Active "results") (eq .Active "/admin/ai-results")}} is-active{{end}}" href="/admin/ai-results"{{if or (eq .Active "ai-results") (eq .Active "results") (eq .Active "/admin/ai-results")}} aria-current="page"{{end}}>AI 结果</a>
+    </nav>
+    <div class="admin-user">
+      <span class="admin-username">{{.AdminUser}}</span>
+      <form method="post" action="/admin/logout" class="admin-logout-form">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <button type="submit" class="btn btn-ghost btn-sm">退出登录</button>
+      </form>
+    </div>
+  </div>
+</header>
+{{end}}
+
+{{define "admin_flash"}}
+{{if .Flash}}
+<div class="admin-container admin-flash-wrap">
+  <div class="flash flash-{{if eq .FlashType "error"}}error{{else if eq .FlashType "warning"}}warning{{else}}success{{end}}" role="status">{{.Flash}}</div>
+</div>
+{{end}}
+{{end}}

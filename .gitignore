@@ -1,0 +1,18 @@
+# build outputs
+/sigao
+/dist/
+/releases/
+*.db
+*.db-wal
+*.db-shm
+*.test
+.env
+.env.*
+!.env.example
+
+# local/ops
+.team/
+logs/
+tmp/
+*.log
+.DS_Store

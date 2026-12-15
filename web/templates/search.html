@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+{{template "site_head" .}}
+<link rel="canonical" href="{{.Canonical}}">
+</head>
+<body class="page-search">
+{{template "site_header" .}}
+<main id="main" class="search-main">
+  <div class="container">
+    <div class="search-page">
+      <header class="page-head">
+        <h1>搜索圣经</h1>
+        <p class="page-desc">输入书卷名或经文关键词，查找相关书卷与经文。</p>
+      </header>
+
+      <form class="search-form" action="/search" method="get" role="search">
+        <label class="sr-only" for="search-q">搜索书卷或经文</label>
+        <input id="search-q" type="search" name="q" value="{{.Query}}" placeholder="例如：创世纪、宽恕、爱人如己" autocomplete="off" enterkeyhint="search">
+        <button type="submit" class="btn btn-primary">搜索</button>
+      </form>
+
+      {{if not .Query}}
+      <div class="empty-state">
+        <p class="empty-title">开始搜索</p>
+        <p>请输入书卷名称或经文中的关键词，例如「玛窦」「宽恕」「祈祷」。</p>
+        <p><a class="btn btn-ghost" href="/">返回首页</a></p>
+      </div>
+      {{else if not .HasResults}}
+      <div class="empty-state">
+        <p class="empty-title">没有找到结果</p>
+        <p>没有找到与「{{.Query}}」相关的结果，请尝试更换关键词或减少字数。</p>
+        <p><a class="btn btn-ghost" href="/">返回首页</a></p>
+      </div>
+      {{else}}
+      {{if .Total}}
+      <p class="search-summary" role="status">共找到 {{.Total}} 条经文结果{{if .Query}}（关键词：{{.Query}}）{{end}}</p>
+      {{else}}
+      <p class="search-summary" role="status">找到相关书卷{{if .Query}}（关键词：{{.Query}}）{{end}}</p>
+      {{end}}
+
+      {{if .Books}}
+      <section class="result-section" aria-labelledby="book-results-title">
+        <h2 id="book-results-title" class="section-title">相关书卷</h2>
+        <ul class="book-hits">
+          {{range .Books}}
+          <li class="book-hit">
+            <a class="book-hit-link" href="/book/{{.Slug}}/">
+              <span class="book-hit-name">{{.Name}}</span>
+              <span class="book-hit-meta">{{.Testament}}{{if .Category}} · {{.Category}}{{end}}</span>
+            </a>
+          </li>
+          {{end}}
+        </ul>
+      </section>
+      {{end}}
+
+      {{if .Verses}}
+      <section class="result-section" aria-labelledby="verse-results-title">
+        <h2 id="verse-results-title" class="section-title">相关经文</h2>
+        <ul class="verse-hits">
+          {{range .Verses}}
+          <li class="search-hit">
+            <a class="hit-link" href="/book/{{.BookSlug}}/{{.Chapter}}/#v-{{.LineIndex}}">
+              <span class="hit-cite">{{.BookName}} {{.Chapter}}{{if .VerseRef}}:{{.VerseRef}}{{end}}</span>
+              <span class="hit-text">{{range .Parts}}{{if .Match}}<mark>{{.Text}}</mark>{{else}}{{.Text}}{{end}}{{end}}</span>
+            </a>
+          </li>
+          {{end}}
+        </ul>
+      </section>
+      {{end}}
+
+      {{if or .HasPrev .HasNext}}
+      <nav class="pagination" aria-label="搜索结果分页">
+        {{if .HasPrev}}
+        <a class="btn btn-ghost" href="{{.PrevURL}}" rel="prev">← 上一页</a>
+        {{else}}
+        <span class="btn btn-ghost disabled" aria-disabled="true">← 上一页</span>
+        {{end}}
+        <span class="page-info">第 {{.Page}} / {{.TotalPages}} 页 · 共 {{.Total}} 条</span>
+        {{if .HasNext}}
+        <a class="btn btn-ghost" href="{{.NextURL}}" rel="next">下一页 →</a>
+        {{else}}
+        <span class="btn btn-ghost disabled" aria-disabled="true">下一页 →</span>
+        {{end}}
+      </nav>
+      {{end}}
+      {{end}}
+    </div>
+  </div>
+</main>
+{{template "site_footer" .}}
+<script src="{{.Site.AssetJS}}" defer></script>
+</body>
+</html>

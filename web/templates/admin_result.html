@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+{{template "admin_head" .}}
+</head>
+<body class="admin-body">
+{{template "admin_nav" .}}
+{{template "admin_flash" .}}
+<main class="admin-container">
+  <div class="admin-page-head">
+    <div>
+      <h1>AI 结果详情</h1>
+      <p class="muted">结果 #{{.Result.ID}}{{if .Result.CreatedAt.IsZero}}{{else}} · {{.Result.CreatedAt.Format "2006-01-02 15:04:05"}}{{end}}</p>
+    </div>
+    <div class="head-actions">
+      <a class="btn btn-ghost" href="/admin/ai-results">返回列表</a>
+      <form method="post" action="/admin/ai-results/{{.Result.ID}}/delete" class="inline-form" data-confirm="确定删除这条 AI 结果吗？">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <button type="submit" class="btn btn-danger">删除结果</button>
+      </form>
+    </div>
+  </div>
+
+  <section class="card" aria-labelledby="result-meta-title">
+    <h2 id="result-meta-title">基本信息</h2>
+    <dl class="meta-grid">
+      <div><dt>ID</dt><dd>{{.Result.ID}}</dd></div>
+      <div>
+        <dt>书卷 / 章节</dt>
+        <dd>
+          {{if .Result.BookName}}{{.Result.BookName}}{{else}}书卷 #{{.Result.BookID}}{{end}} 第 {{.Result.Chapter}} 章
+          {{if .Result.BookSlug}}<a class="small-link" href="/book/{{.Result.BookSlug}}/{{.Result.Chapter}}/" target="_blank" rel="noopener">查看经文</a>{{end}}
+        </dd>
+      </div>
+      <div><dt>功能类型</dt><dd><span class="badge badge-fn">{{.Result.FunctionType}}</span></dd></div>
+      <div><dt>模型</dt><dd>{{.Result.Model}}</dd></div>
+      <div><dt>语言</dt><dd>{{.Result.Lang}}</dd></div>
+      <div><dt>Tokens</dt><dd>{{.Result.TokensUsed}}</dd></div>
+      <div><dt>创建时间</dt><dd>{{.Result.CreatedAt.Format "2006-01-02 15:04:05"}}</dd></div>
+    </dl>
+  </section>
+
+  <section class="card" aria-labelledby="result-content-title">
+    <h2 id="result-content-title">生成内容</h2>
+    <div class="ai-content prose">{{.ContentHTML}}</div>
+  </section>
+
+  {{if .Citations}}
+  <section class="card" aria-labelledby="result-citations-title">
+    <h2 id="result-citations-title">引用资料（{{len .Citations}}）</h2>
+    <ol class="citations">
+      {{range .Citations}}
+      <li class="citation">
+        {{if or .DocumentTitle .SourceURL}}
+        <p class="citation-title">
+          {{if .SourceURL}}<a href="{{.SourceURL}}" target="_blank" rel="noopener noreferrer">{{if .DocumentTitle}}{{.DocumentTitle}}{{else}}来源链接{{end}}</a>{{else}}{{.DocumentTitle}}{{end}}
+        </p>
+        {{end}}
+        {{if or .DocumentReference .DocumentAuthor .DocumentYear}}
+        <p class="citation-meta">
+          {{if .DocumentReference}}<span>{{.DocumentReference}}</span>{{end}}
+          {{if .DocumentAuthor}}<span>{{.DocumentAuthor}}</span>{{end}}
+          {{if .DocumentYear}}<span>{{.DocumentYear}}</span>{{end}}
+        </p>
+        {{end}}
+        {{if .CitedText}}<blockquote class="citation-text">{{.CitedText}}</blockquote>{{end}}
+      </li>
+      {{end}}
+    </ol>
+  </section>
+  {{end}}
+
+  <section class="card" aria-labelledby="result-raw-title">
+    <h2 id="result-raw-title">原始数据</h2>
+    <details class="raw-details">
+      <summary>原始请求（Request）</summary>
+      <pre>{{.RequestPretty}}</pre>
+    </details>
+    <details class="raw-details">
+      <summary>原始响应（Response）</summary>
+      <pre>{{.ResponsePretty}}</pre>
+    </details>
+  </section>
+</main>
+<script src="{{.Site.AdminJS}}" defer></script>
+</body>
+</html>

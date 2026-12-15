@@ -1,0 +1,2 @@
+# /etc/cron.d/sigao-backup
+15 4 * * * sigao /usr/local/bin/sigao-backup.py

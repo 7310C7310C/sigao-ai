@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+{{template "site_head" .}}
+</head>
+<body class="page-notfound">
+{{template "site_header" .}}
+<main id="main" class="message-main">
+  <div class="container">
+    <section class="message-page">
+      <p class="message-code" aria-hidden="true">404</p>
+      <h1>页面不存在</h1>
+      <p class="message-text">{{if .Message}}{{.Message}}{{else}}抱歉，您访问的页面不存在或已被移动。{{end}}</p>
+      <div class="message-actions">
+        <a class="btn btn-primary" href="/">返回首页</a>
+        <a class="btn btn-ghost" href="/search">搜索经文</a>
+      </div>
+    </section>
+  </div>
+</main>
+{{template "site_footer" .}}
+<script src="{{.Site.AssetJS}}" defer></script>
+</body>
+</html>

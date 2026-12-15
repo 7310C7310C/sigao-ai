@@ -1,0 +1,29 @@
+[Unit]
+Description=Sigao AI (思高小助手) dynamic API and admin
+After=network.target
+
+[Service]
+Type=simple
+User=sigao
+Group=sigao
+WorkingDirectory=/opt/sigao
+EnvironmentFile=/etc/sigao/sigao.env
+ExecStart=/opt/sigao/bin/sigao serve
+Restart=on-failure
+RestartSec=2
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ReadWritePaths=/opt/sigao/data /opt/sigao/backups /var/www/sigao
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LimitNOFILE=65536
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target

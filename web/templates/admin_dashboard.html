@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+{{template "admin_head" .}}
+</head>
+<body class="admin-body">
+{{template "admin_nav" .}}
+{{template "admin_flash" .}}
+<main class="admin-container">
+  <div class="admin-page-head">
+    <div>
+      <h1>管理后台</h1>
+      <p class="muted">站点数据概览与 AI 使用情况{{if .BuildLabel}} · 当前构建：{{.BuildLabel}}{{end}}</p>
+    </div>
+    <form method="post" action="/admin/rebuild" class="inline-form" data-confirm="确定要重建静态站吗？重建会重新生成全部书卷与章节页面。">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <button type="submit" class="btn btn-primary">重建静态站</button>
+    </form>
+  </div>
+
+  <section class="card" aria-labelledby="site-stats-title">
+    <h2 id="site-stats-title">站点数据</h2>
+    <div class="stat-grid">
+      <div class="stat-card"><span class="stat-label">书卷</span><span class="stat-value">{{.BookCount}}</span></div>
+      <div class="stat-card"><span class="stat-label">经文</span><span class="stat-value">{{.VerseCount}}</span></div>
+      <div class="stat-card"><span class="stat-label">提示词</span><span class="stat-value">{{.PromptCount}}</span></div>
+      <div class="stat-card"><span class="stat-label">AI 缓存</span><span class="stat-value">{{.CacheCount}}</span></div>
+    </div>
+    <p class="muted small">当前静态站构建标识：{{if .BuildLabel}}<code>{{.BuildLabel}}</code>{{else}}尚未构建{{end}}</p>
+  </section>
+
+  <section class="card" aria-labelledby="ai-stats-title">
+    <h2 id="ai-stats-title">AI 结果统计</h2>
+    <div class="stat-grid">
+      <div class="stat-card"><span class="stat-label">总结果</span><span class="stat-value">{{.Stats.Total}}</span></div>
+      <div class="stat-card"><span class="stat-label">经文总结</span><span class="stat-value">{{.Stats.Summary}}</span></div>
+      <div class="stat-card"><span class="stat-label">历史背景</span><span class="stat-value">{{.Stats.History}}</span></div>
+      <div class="stat-card"><span class="stat-label">圣人诠释</span><span class="stat-value">{{.Stats.Saints}}</span></div>
+      <div class="stat-card"><span class="stat-label">祈祷指引</span><span class="stat-value">{{.Stats.Prayer}}</span></div>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="usage-title">
+    <h2 id="usage-title">今日用量</h2>
+    <div class="stat-grid">
+      <div class="stat-card"><span class="stat-label">日期</span><span class="stat-value stat-value-sm">{{if .Usage.Day}}{{.Usage.Day}}{{else}}—{{end}}</span></div>
+      <div class="stat-card"><span class="stat-label">调用次数</span><span class="stat-value">{{.Usage.Calls}}</span></div>
+      <div class="stat-card"><span class="stat-label">消耗 Tokens</span><span class="stat-value">{{.Usage.Tokens}}</span></div>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="quick-links-title">
+    <h2 id="quick-links-title">管理入口</h2>
+    <div class="quick-links">
+      <a class="quick-link" href="/admin/import">
+        <strong>圣经导入</strong>
+        <span>上传 Excel 或 CSV，批量更新圣经数据</span>
+      </a>
+      <a class="quick-link" href="/admin/prompts">
+        <strong>提示词管理</strong>
+        <span>查看、编辑与启停系统及功能提示词</span>
+      </a>
+      <a class="quick-link" href="/admin/ai-results">
+        <strong>AI 结果管理</strong>
+        <span>查看生成记录、原始数据与缓存清理</span>
+      </a>
+    </div>
+  </section>
+</main>
+<script src="{{.Site.AdminJS}}" defer></script>
+</body>
+</html>

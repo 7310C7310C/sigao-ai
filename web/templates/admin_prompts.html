@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+{{template "admin_head" .}}
+</head>
+<body class="admin-body">
+{{template "admin_nav" .}}
+{{template "admin_flash" .}}
+<main class="admin-container">
+  <div class="admin-page-head">
+    <div>
+      <h1>提示词管理</h1>
+      <p class="muted">管理系统提示词与四个 AI 功能的提示词模板。修改后对新的生成请求生效。</p>
+    </div>
+  </div>
+
+  <section class="card" aria-labelledby="system-prompts-title">
+    <h2 id="system-prompts-title">系统提示词</h2>
+    {{if .SystemPrompts}}
+    <div class="table-wrap">
+      <table class="admin-table prompts-table">
+        <thead>
+          <tr>
+            <th>名称</th>
+            <th>Key</th>
+            <th>类型</th>
+            <th>状态</th>
+            <th>模板预览</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .SystemPrompts}}
+          <tr>
+            <td><strong>{{.Name}}</strong>{{if .Lang}} <span class="badge badge-neutral">{{.Lang}}</span>{{end}}</td>
+            <td><code>{{.Key}}</code></td>
+            <td>{{if .FunctionType}}<code>{{.FunctionType}}</code>{{else}}<span class="muted">—</span>{{end}}</td>
+            <td>{{if .IsActive}}<span class="badge badge-on">已启用</span>{{else}}<span class="badge badge-off">已停用</span>{{end}}</td>
+            <td><div class="prompt-preview">{{.Template}}</div></td>
+            <td>
+              <div class="cell-actions">
+                <a class="btn btn-sm btn-ghost" href="/admin/prompts/{{.ID}}">编辑</a>
+                <form method="post" action="/admin/prompts/{{.ID}}/toggle" class="inline-form">
+                  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                  <button type="submit" class="btn btn-sm {{if .IsActive}}btn-ghost{{else}}btn-primary{{end}}">{{if .IsActive}}停用{{else}}启用{{end}}</button>
+                </form>
+              </div>
+            </td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    {{else}}
+    <p class="muted">暂无系统提示词。</p>
+    {{end}}
+  </section>
+
+  <section class="card" aria-labelledby="function-prompts-title">
+    <h2 id="function-prompts-title">功能提示词</h2>
+    {{if .FunctionPrompts}}
+    <div class="table-wrap">
+      <table class="admin-table prompts-table">
+        <thead>
+          <tr>
+            <th>名称</th>
+            <th>Key</th>
+            <th>功能类型</th>
+            <th>状态</th>
+            <th>模板预览</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .FunctionPrompts}}
+          <tr>
+            <td><strong>{{.Name}}</strong>{{if .Lang}} <span class="badge badge-neutral">{{.Lang}}</span>{{end}}</td>
+            <td><code>{{.Key}}</code></td>
+            <td>{{if .FunctionType}}<span class="badge badge-fn">{{.FunctionType}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
+            <td>{{if .IsActive}}<span class="badge badge-on">已启用</span>{{else}}<span class="badge badge-off">已停用</span>{{end}}</td>
+            <td><div class="prompt-preview">{{.Template}}</div></td>
+            <td>
+              <div class="cell-actions">
+                <a class="btn btn-sm btn-ghost" href="/admin/prompts/{{.ID}}">编辑</a>
+                <form method="post" action="/admin/prompts/{{.ID}}/toggle" class="inline-form">
+                  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                  <button type="submit" class="btn btn-sm {{if .IsActive}}btn-ghost{{else}}btn-primary{{end}}">{{if .IsActive}}停用{{else}}启用{{end}}</button>
+                </form>
+              </div>
+            </td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    {{else}}
+    <p class="muted">暂无功能提示词。</p>
+    {{end}}
+  </section>
+</main>
+<script src="{{.Site.AdminJS}}" defer></script>
+</body>
+</html>

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+{{template "site_head" .}}
+<link rel="canonical" href="{{.Canonical}}">
+</head>
+<body class="page-recent">
+{{template "site_header" .}}
+<main id="recent-page" class="recent-main">
+  <div class="container">
+    <div class="recent-page">
+      <nav class="breadcrumb" aria-label="面包屑">
+        <a href="/">首页</a>
+        <span class="crumb-sep" aria-hidden="true">/</span>
+        <span aria-current="page">最近阅读</span>
+      </nav>
+
+      <header class="page-head">
+        <h1>最近阅读</h1>
+        <p class="page-desc">以下是保存在当前浏览器中的阅读记录，最多保留 100 条，不会上传服务器。</p>
+      </header>
+
+      <div class="recent-toolbar">
+        <button type="button" id="recent-clear" class="btn btn-ghost" hidden>清除记录</button>
+      </div>
+
+      <div id="recent-list" class="recent-list">
+        <p class="muted">需要 JavaScript 显示本地阅读记录。</p>
+      </div>
+
+      <p class="recent-back"><a class="btn btn-ghost" href="/">返回首页</a></p>
+    </div>
+  </div>
+</main>
+{{template "site_footer" .}}
+<script src="{{.Site.AssetJS}}" defer></script>
+</body>
+</html>

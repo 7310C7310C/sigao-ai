@@ -1,0 +1,1 @@
+(function(){try{var d=document.documentElement,s=window.localStorage;var f=s.getItem('sigao.fontSize');if(f!=='14'&&f!=='18'&&f!=='22')f='18';d.style.setProperty('--base-font-size',f+'px');var t=s.getItem('sigao.theme');if(t!=='dark'&&t!=='light')t='light';d.dataset.theme=t;}catch(e){}})();

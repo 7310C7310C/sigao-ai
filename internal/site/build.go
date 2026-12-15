@@ -1,0 +1,374 @@
+// Package site generates the static reading site and publishes it atomically.
+package site
+
+import (
+	"bytes"
+	"compress/gzip"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/7310C7310C/sigao-ai/internal/config"
+	"github.com/7310C7310C/sigao-ai/internal/model"
+	"github.com/7310C7310C/sigao-ai/internal/render"
+	"github.com/7310C7310C/sigao-ai/internal/store"
+)
+
+// Builder renders the static site into releases and flips the current symlink.
+type Builder struct {
+	st  *store.Store
+	cfg *config.Config
+	r   *render.Renderer
+	mu  sync.Mutex
+}
+
+// NewBuilder creates a Builder.
+func NewBuilder(st *store.Store, cfg *config.Config, r *render.Renderer) *Builder {
+	return &Builder{st: st, cfg: cfg, r: r}
+}
+
+// BuildResult describes a completed build.
+type BuildResult struct {
+	Release string
+	Dir     string
+	Pages   int
+}
+
+// Build generates all static pages into a new release directory and atomically
+// switches STATIC_ROOT/current to it.
+func (b *Builder) Build(ctx context.Context) (BuildResult, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	if err := os.MkdirAll(filepath.Join(b.cfg.StaticRoot, "releases"), 0o755); err != nil {
+		return BuildResult{}, fmt.Errorf("mkdir releases: %w", err)
+	}
+	lock, err := os.OpenFile(filepath.Join(b.cfg.StaticRoot, ".build.lock"), os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		return BuildResult{}, fmt.Errorf("open build lock: %w", err)
+	}
+	defer lock.Close()
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+		return BuildResult{}, fmt.Errorf("flock build: %w", err)
+	}
+	defer syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
+
+	name := time.Now().Format("20060102-150405")
+	releasesDir := filepath.Join(b.cfg.StaticRoot, "releases")
+	for i := 2; ; i++ {
+		if _, err := os.Stat(filepath.Join(releasesDir, name)); errors.Is(err, os.ErrNotExist) {
+			break
+		}
+		name = fmt.Sprintf("%s-%d", time.Now().Format("20060102-150405"), i)
+	}
+	tmpDir := filepath.Join(releasesDir, ".tmp-"+name)
+	if err := os.MkdirAll(tmpDir, 0o755); err != nil {
+		return BuildResult{}, fmt.Errorf("mkdir tmp release: %w", err)
+	}
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.RemoveAll(tmpDir)
+		}
+	}()
+
+	site := b.r.Site(b.cfg)
+	out := &writer{root: tmpDir}
+	pages := 0
+
+	writePage := func(rel string, templateName string, data any) error {
+		html, err := b.r.RenderBytes(templateName, data)
+		if err != nil {
+			return err
+		}
+		if err := out.write(rel, html, true); err != nil {
+			return err
+		}
+		pages++
+		return nil
+	}
+
+	// Static assets.
+	assets, err := b.r.StaticFiles()
+	if err != nil {
+		return BuildResult{}, fmt.Errorf("load static assets: %w", err)
+	}
+	for name, content := range assets {
+		compress := strings.HasSuffix(name, ".css") || strings.HasSuffix(name, ".js") || strings.HasSuffix(name, ".svg")
+		if err := out.write(filepath.Join("assets", name), content, compress); err != nil {
+			return BuildResult{}, err
+		}
+	}
+	if err := out.write("robots.txt", []byte("User-agent: *\nDisallow: /\n"), false); err != nil {
+		return BuildResult{}, err
+	}
+
+	books, err := b.st.Books(ctx)
+	if err != nil {
+		return BuildResult{}, fmt.Errorf("load books: %w", err)
+	}
+	activeBooks := make([]model.Book, 0, len(books))
+	for _, bk := range books {
+		if bk.ChapterCount > 0 {
+			activeBooks = append(activeBooks, bk)
+		}
+	}
+
+	// Home page.
+	home := render.HomePage{
+		Site:       site,
+		Title:      "思高小助手 · 思高圣经在线阅读",
+		Canonical:  site.URL + "/",
+		Testaments: groupTestaments(books),
+	}
+	if len(activeBooks) > 0 {
+		fb := activeBooks[0]
+		home.FirstBook = &fb
+	}
+	if err := writePage("index.html", "home.html", home); err != nil {
+		return BuildResult{}, err
+	}
+
+	// Recent reading shell.
+	if err := writePage("recent/index.html", "recent.html", render.RecentPage{
+		Site:      site,
+		Title:     "最近阅读 · 思高小助手",
+		Canonical: site.URL + "/recent/",
+	}); err != nil {
+		return BuildResult{}, err
+	}
+
+	// Book pages and chapter pages.
+	aiFunctions, err := b.activeAIFunctions(ctx)
+	if err != nil {
+		return BuildResult{}, err
+	}
+	for i, bk := range books {
+		chapters, err := b.st.Chapters(ctx, bk.ID)
+		if err != nil {
+			return BuildResult{}, fmt.Errorf("chapters %s: %w", bk.Slug, err)
+		}
+		links := make([]render.ChapterLink, 0, len(chapters))
+		for _, ch := range chapters {
+			links = append(links, render.ChapterLink{
+				Number: ch,
+				URL:    fmt.Sprintf("/book/%s/%d/", bk.Slug, ch),
+			})
+		}
+		bp := render.BookPage{
+			Site:      site,
+			Title:     fmt.Sprintf("%s · 思高小助手", bk.Name),
+			Canonical: fmt.Sprintf("%s/book/%s/", site.URL, bk.Slug),
+			Book:      &books[i],
+			Chapters:  links,
+		}
+		if p := prevActiveBook(activeBooks, bk.ID); p != nil {
+			bp.PrevBook = p
+		}
+		if n := nextActiveBook(activeBooks, bk.ID); n != nil {
+			bp.NextBook = n
+		}
+		if err := writePage(filepath.Join("book", bk.Slug, "index.html"), "book.html", bp); err != nil {
+			return BuildResult{}, err
+		}
+
+		for _, ch := range chapters {
+			if err := ctx.Err(); err != nil {
+				return BuildResult{}, err
+			}
+			verses, err := b.st.Verses(ctx, bk.ID, ch)
+			if err != nil {
+				return BuildResult{}, fmt.Errorf("verses %s %d: %w", bk.Slug, ch, err)
+			}
+			prev, next, err := b.st.Navigation(ctx, bk.ID, ch)
+			if err != nil {
+				return BuildResult{}, fmt.Errorf("nav %s %d: %w", bk.Slug, ch, err)
+			}
+			cp := render.ChapterPage{
+				Site:        site,
+				Title:       fmt.Sprintf("%s 第 %d 章 · 思高小助手", bk.Name, ch),
+				Canonical:   fmt.Sprintf("%s/book/%s/%d/", site.URL, bk.Slug, ch),
+				Book:        &books[i],
+				Chapter:     ch,
+				Verses:      verses,
+				Prev:        prev,
+				Next:        next,
+				AIFunctions: aiFunctions,
+			}
+			if prev != nil {
+				cp.PrevURL = fmt.Sprintf("/book/%s/%d/", prev.BookSlug, prev.Chapter)
+				cp.PrevLabel = "上一章"
+			}
+			if next != nil {
+				cp.NextURL = fmt.Sprintf("/book/%s/%d/", next.BookSlug, next.Chapter)
+				cp.NextLabel = "下一章"
+			}
+			if err := writePage(filepath.Join("book", bk.Slug, fmt.Sprintf("%d", ch), "index.html"), "chapter.html", cp); err != nil {
+				return BuildResult{}, err
+			}
+		}
+	}
+
+	// 404 page for static hosting fallbacks.
+	if err := writePage("404.html", "notfound.html", render.NotFoundPage{
+		Site:    site,
+		Title:   "页面不存在 · 思高小助手",
+		Message: "抱歉，您访问的页面不存在。",
+	}); err != nil {
+		return BuildResult{}, err
+	}
+
+	// Publish: rename tmp dir to final release, then atomically swap symlink.
+	finalDir := filepath.Join(releasesDir, name)
+	if err := os.Rename(tmpDir, finalDir); err != nil {
+		return BuildResult{}, fmt.Errorf("rename release: %w", err)
+	}
+	cleanup = false
+	if err := syncDir(releasesDir); err != nil {
+		return BuildResult{}, err
+	}
+	linkTmp := filepath.Join(b.cfg.StaticRoot, ".current.tmp")
+	_ = os.Remove(linkTmp)
+	if err := os.Symlink(filepath.Join("releases", name), linkTmp); err != nil {
+		return BuildResult{}, fmt.Errorf("create current symlink: %w", err)
+	}
+	current := filepath.Join(b.cfg.StaticRoot, "current")
+	if err := os.Rename(linkTmp, current); err != nil {
+		return BuildResult{}, fmt.Errorf("swap current symlink: %w", err)
+	}
+	_ = syncDir(b.cfg.StaticRoot)
+
+	b.prune(releasesDir, name)
+	return BuildResult{Release: name, Dir: finalDir, Pages: pages}, nil
+}
+
+func (b *Builder) activeAIFunctions(ctx context.Context) ([]render.AIFunction, error) {
+	prompts, err := b.st.ActiveFunctionPrompts(ctx, "zh")
+	if err != nil {
+		return nil, fmt.Errorf("load prompts: %w", err)
+	}
+	var out []render.AIFunction
+	for _, p := range prompts {
+		if p.FunctionType == "" {
+			continue
+		}
+		out = append(out, render.AIFunction{Key: p.FunctionType, Name: p.Name, Order: p.OrderIndex})
+	}
+	return out, nil
+}
+
+func groupTestaments(books []model.Book) []render.TestamentGroup {
+	var out []render.TestamentGroup
+	for _, testName := range []string{"旧约", "新约"} {
+		var groups []render.BookGroup
+		idx := map[string]int{}
+		for _, bk := range books {
+			if bk.Testament != testName {
+				continue
+			}
+			cat := bk.Category
+			if cat == "" {
+				cat = "其他"
+			}
+			i, ok := idx[cat]
+			if !ok {
+				idx[cat] = len(groups)
+				groups = append(groups, render.BookGroup{Category: cat})
+				i = len(groups) - 1
+			}
+			groups[i].Books = append(groups[i].Books, bk)
+		}
+		if len(groups) > 0 {
+			out = append(out, render.TestamentGroup{Name: testName, Groups: groups})
+		}
+	}
+	return out
+}
+
+func prevActiveBook(books []model.Book, id int64) *model.Book {
+	for i := range books {
+		if books[i].ID == id && i > 0 {
+			b := books[i-1]
+			return &b
+		}
+	}
+	return nil
+}
+
+func nextActiveBook(books []model.Book, id int64) *model.Book {
+	for i := range books {
+		if books[i].ID == id && i < len(books)-1 {
+			b := books[i+1]
+			return &b
+		}
+	}
+	return nil
+}
+
+func (b *Builder) prune(releasesDir, current string) {
+	entries, err := os.ReadDir(releasesDir)
+	if err != nil {
+		return
+	}
+	var names []string
+	for _, e := range entries {
+		if e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
+			names = append(names, e.Name())
+		}
+	}
+	sort.Strings(names)
+	keep := 5
+	for len(names) > keep {
+		old := names[0]
+		names = names[1:]
+		if old == current {
+			continue
+		}
+		_ = os.RemoveAll(filepath.Join(releasesDir, old))
+	}
+}
+
+func syncDir(path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	_ = f.Sync()
+	return nil
+}
+
+type writer struct {
+	root string
+}
+
+func (w *writer) write(rel string, content []byte, compress bool) error {
+	dest := filepath.Join(w.root, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+		return err
+	}
+	if err := os.WriteFile(dest, content, 0o644); err != nil {
+		return err
+	}
+	if compress {
+		var buf bytes.Buffer
+		zw, _ := gzip.NewWriterLevel(&buf, gzip.DefaultCompression)
+		if _, err := zw.Write(content); err != nil {
+			return err
+		}
+		if err := zw.Close(); err != nil {
+			return err
+		}
+		if err := os.WriteFile(dest+".gz", buf.Bytes(), 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}

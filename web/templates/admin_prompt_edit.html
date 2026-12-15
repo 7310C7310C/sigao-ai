@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+{{template "admin_head" .}}
+</head>
+<body class="admin-body">
+{{template "admin_nav" .}}
+{{template "admin_flash" .}}
+<main class="admin-container">
+  <div class="admin-page-head">
+    <div>
+      <h1>编辑提示词</h1>
+      <p class="muted">
+        <code>{{.Prompt.Key}}</code> ·
+        {{if eq .Prompt.Type "system"}}系统提示词{{else}}功能提示词{{end}}
+        {{if .Prompt.FunctionType}} · {{.Prompt.FunctionType}}{{end}}
+        {{if .Prompt.Lang}} · {{.Prompt.Lang}}{{end}}
+      </p>
+    </div>
+    <a class="btn btn-ghost" href="/admin/prompts">返回列表</a>
+  </div>
+
+  {{if .Error}}
+  <div class="flash flash-error" role="alert">{{.Error}}</div>
+  {{end}}
+
+  <section class="card">
+    <form class="admin-form" method="post" action="/admin/prompts/{{.Prompt.ID}}">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <div class="form-field">
+        <label for="prompt-name">名称</label>
+        <input id="prompt-name" type="text" name="prompt_name" value="{{.Prompt.Name}}" required maxlength="128">
+      </div>
+      <div class="form-field">
+        <label for="prompt-template">提示词模板</label>
+        <textarea id="prompt-template" name="prompt_template" class="mono-input" rows="20" spellcheck="false" required>{{.Prompt.Template}}</textarea>
+        <p class="help-text">请保留模板中的变量占位符，谨慎修改提示词内容。</p>
+      </div>
+      <div class="form-field form-check">
+        <label class="check-label" for="prompt-active">
+          <input id="prompt-active" type="checkbox" name="is_active" value="1"{{if .Prompt.IsActive}} checked{{end}}>
+          <span>启用此提示词</span>
+        </label>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">保存修改</button>
+        <a class="btn btn-ghost" href="/admin/prompts">返回列表</a>
+      </div>
+    </form>
+  </section>
+
+  <p class="muted small">
+    提示词 ID：{{.Prompt.ID}}
+    {{if not .Prompt.UpdatedAt.IsZero}} · 最近更新：{{.Prompt.UpdatedAt.Format "2006-01-02 15:04"}}{{end}}
+  </p>
+</main>
+<script src="{{.Site.AdminJS}}" defer></script>
+</body>
+</html>

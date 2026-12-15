@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Post-deploy smoke checks for https://sigao.app
+set -uo pipefail
+BASE="${1:-https://sigao.app}"
+fail=0
+ok() { echo "ok   $1"; }
+bad() { echo "FAIL $1"; fail=1; }
+assert_cmd() {
+  local name="$1"; shift
+  if "$@" >/dev/null 2>&1; then ok "$name"; else bad "$name"; fi
+}
+
+code=$(curl -sS -o /tmp/sigao_health.json -w '%{http_code}' --max-time 10 "$BASE/healthz" || true)
+[ "$code" = "200" ] && grep -q '"ok":true' /tmp/sigao_health.json && ok "healthz" || bad "healthz ($code)"
+
+code=$(curl -sS -o /tmp/sigao_home.html -w '%{http_code}' --max-time 10 "$BASE/" || true)
+[ "$code" = "200" ] && grep -q '思高小助手' /tmp/sigao_home.html && ok "home 200" || bad "home 200 ($code)"
+assert_cmd "home book link" grep -q '/book/' /tmp/sigao_home.html
+
+code=$(curl -sS -o /tmp/sigao_book.html -w '%{http_code}' --max-time 10 "$BASE/book/matthew/" || true)
+[ "$code" = "200" ] && grep -q '玛窦福音' /tmp/sigao_book.html && ok "book page" || bad "book page ($code)"
+
+code=$(curl -sS --compressed -o /tmp/sigao_chapter.html -w '%{http_code}' --max-time 10 "$BASE/book/matthew/1/" || true)
+[ "$code" = "200" ] && grep -q '亚巴郎之子' /tmp/sigao_chapter.html && grep -q 'id="v-1"' /tmp/sigao_chapter.html && ok "chapter page" || bad "chapter page ($code)"
+
+code=$(curl -sS -o /tmp/sigao_search.html -w '%{http_code}' --max-time 10 "$BASE/search?q=%E7%8C%B6%E5%A4%A7" || true)
+[ "$code" = "200" ] && grep -q '玛窦福音' /tmp/sigao_search.html && ok "search" || bad "search ($code)"
+
+code=$(curl -sS -o /tmp/sigao_search_xss.html -w '%{http_code}' --max-time 10 --get --data-urlencode 'q=<script>alert(1)</script>' "$BASE/search" || true)
+if [ "$code" = "200" ] && ! grep -q '<script>alert(1)</script>' /tmp/sigao_search_xss.html; then ok "search XSS escaped"; else bad "search XSS escaped"; fi
+
+code=$(curl -sS -o /tmp/sigao_recent.html -w '%{http_code}' --max-time 10 "$BASE/recent/" || true)
+[ "$code" = "200" ] && ok "recent page" || bad "recent page ($code)"
+
+code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "$BASE/admin/" || true)
+[ "$code" = "303" ] && ok "admin redirects login" || bad "admin redirects login ($code)"
+
+code=$(curl -sS -o /tmp/sigao_login.html -w '%{http_code}' --max-time 10 "$BASE/admin/login" || true)
+[ "$code" = "200" ] && grep -q '管理后台登录' /tmp/sigao_login.html && ok "admin login page" || bad "admin login page ($code)"
+
+code=$(curl -sS -o /tmp/sigao_404.html -w '%{http_code}' --max-time 10 "$BASE/definitely-not-a-page" || true)
+[ "$code" = "404" ] && ok "404 status" || bad "404 status ($code)"
+
+code=$(curl -sS -o /tmp/sigao_api404.json -w '%{http_code}' --max-time 10 "$BASE/api/nope" || true)
+body_ok=0
+grep -q '"ok":false' /tmp/sigao_api404.json && body_ok=1
+[ "$code" = "404" ] && [ "$body_ok" = "1" ] && ok "api 404 json" || bad "api 404 json ($code)"
+
+assert_cmd "static css" curl -fsS --max-time 10 "$BASE/assets/app.css"
+assert_cmd "security header CSP" bash -c "curl -fsSI --max-time 10 '$BASE/' | grep -qi 'content-security-policy'"
+assert_cmd "security header HSTS" bash -c "curl -fsSI --max-time 10 '$BASE/' | grep -qi 'strict-transport-security'"
+n=$(curl -sSI --max-time 10 "$BASE/" | grep -ci 'x-powered-by' || true)
+[ "$n" = "0" ] && ok "no old express header" || bad "no old express header"
+
+if [ "$fail" -ne 0 ]; then echo "SMOKE FAILED"; exit 1; fi
+echo "ALL SMOKE CHECKS PASSED"

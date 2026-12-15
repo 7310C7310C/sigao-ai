@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+{{template "site_head" .}}
+<link rel="canonical" href="{{.Canonical}}">
+</head>
+<body class="page-home">
+{{template "site_header" .}}
+<main id="main" class="home-main">
+  <div class="container">
+    <section id="reading-home" class="reading-home" hidden aria-label="继续阅读">
+      <div class="reading-cards">
+        <article id="continue-card" class="reading-card" hidden></article>
+        <article id="recent-card" class="reading-card" hidden></article>
+      </div>
+    </section>
+
+    <section class="hero">
+      <p class="hero-kicker">天主教思高圣经 · 在线阅读</p>
+      <h1>思高圣经阅读</h1>
+      <p class="hero-desc">旧约与新约全文在线阅读，支持经文搜索、阅读进度记录，并为每一章提供 AI 读经辅助。</p>
+      <form class="hero-search" action="/search" method="get" role="search">
+        <label class="sr-only" for="home-q">搜索书卷或经文</label>
+        <input id="home-q" type="search" name="q" placeholder="搜索书卷名或经文关键词，例如：爱、宽恕、玛利亚" autocomplete="off" enterkeyhint="search">
+        <button type="submit" class="btn btn-primary">搜索</button>
+      </form>
+      {{if .FirstBook}}
+      <p class="hero-cta"><a class="btn btn-ghost" href="/book/{{.FirstBook.Slug}}/">从《{{.FirstBook.Name}}》开始阅读</a></p>
+      {{end}}
+    </section>
+
+    <div class="testaments">
+      {{range .Testaments}}
+      <section class="testament">
+        <h2 class="testament-title">{{.Name}}</h2>
+        {{range .Groups}}
+        <section class="book-group">
+          <h3 class="group-title">{{.Category}}</h3>
+          <ul class="book-grid">
+            {{range .Books}}
+            <li>
+              <a class="book-card" href="/book/{{.Slug}}/" data-chapter-count="{{.ChapterCount}}">
+                <span class="book-name">{{.Name}}</span>
+                <span class="book-meta">{{.ChapterCount}} 章</span>
+              </a>
+            </li>
+            {{end}}
+          </ul>
+        </section>
+        {{end}}
+      </section>
+      {{end}}
+    </div>
+
+    <section class="home-intro">
+      <h2>关于本站</h2>
+      <p>本站提供天主教思高圣经全文阅读与经文搜索，无需注册、免费使用。每一章都提供 AI 辅助的经文总结、历史背景、圣人诠释与祈祷指引，帮助你更深入地阅读与默想圣言。</p>
+      <p>阅读进度、最近阅读、字号与主题设置仅保存在当前浏览器，不会上传服务器。AI 生成内容仅供参考，可能出现错误，不能取代神父、教会训导权或圣经原文；重要问题请咨询教会牧者。</p>
+    </section>
+  </div>
+</main>
+{{template "site_footer" .}}
+<script src="{{.Site.AssetJS}}" defer></script>
+</body>
+</html>

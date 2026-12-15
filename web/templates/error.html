@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+{{template "site_head" .}}
+</head>
+<body class="page-error">
+{{template "site_header" .}}
+<main id="main" class="message-main">
+  <div class="container">
+    <section class="message-page">
+      <p class="message-code" aria-hidden="true">500</p>
+      <h1>服务器暂时出错</h1>
+      <p class="message-text">{{if .Message}}{{.Message}}{{else}}抱歉，服务器暂时无法处理您的请求，请稍后再试。{{end}}</p>
+      <div class="message-actions">
+        <a class="btn btn-primary" href="/">返回首页</a>
+      </div>
+    </section>
+  </div>
+</main>
+{{template "site_footer" .}}
+<script src="{{.Site.AssetJS}}" defer></script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+{{template "site_head" .}}
+<link rel="canonical" href="{{.Canonical}}">
+</head>
+<body class="page-book">
+{{template "site_header" .}}
+<main id="main" class="book-main">
+  <div class="container">
+    <article class="book-page">
+      <nav class="breadcrumb" aria-label="面包屑">
+        <a href="/">首页</a>
+        <span class="crumb-sep" aria-hidden="true">/</span>
+        <span>{{.Book.Testament}}</span>
+        <span class="crumb-sep" aria-hidden="true">/</span>
+        <span aria-current="page">{{.Book.Name}}</span>
+      </nav>
+
+      <header class="book-head">
+        <h1>{{.Book.Name}}</h1>
+        <div class="meta-row">
+          <span class="chip">{{.Book.Testament}}</span>
+          {{if .Book.Category}}<span class="chip chip-neutral">{{.Book.Category}}</span>{{end}}
+          <span class="chip chip-neutral">共 {{.Book.ChapterCount}} 章</span>
+        </div>
+      </header>
+
+      <section class="chapter-section" aria-labelledby="chapters-title">
+        <h2 id="chapters-title" class="section-title">章节目录</h2>
+        <ul class="chapter-grid">
+          {{range .Chapters}}
+          <li><a class="chapter-link" href="{{.URL}}" aria-label="第 {{.Number}} 章">{{.Number}}</a></li>
+          {{end}}
+        </ul>
+      </section>
+
+      <nav class="book-nav" aria-label="书卷导航">
+        {{if .PrevBook}}<a class="btn btn-ghost book-prev" href="/book/{{.PrevBook.Slug}}/">← {{.PrevBook.Name}}</a>{{end}}
+        {{if .NextBook}}<a class="btn btn-ghost book-next" href="/book/{{.NextBook.Slug}}/">{{.NextBook.Name}} →</a>{{end}}
+      </nav>
+    </article>
+  </div>
+</main>
+{{template "site_footer" .}}
+<script src="{{.Site.AssetJS}}" defer></script>
+</body>
+</html>

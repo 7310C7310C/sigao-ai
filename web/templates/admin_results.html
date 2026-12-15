@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+{{template "admin_head" .}}
+</head>
+<body class="admin-body">
+{{template "admin_nav" .}}
+{{template "admin_flash" .}}
+<main class="admin-container">
+  <div class="admin-page-head">
+    <div>
+      <h1>AI 结果管理</h1>
+      <p class="muted">查看已生成的 AI 结果与原始请求，支持筛选、删除单条或清空全部缓存。</p>
+    </div>
+    <form method="post" action="/admin/ai-results/clear" class="inline-form" data-confirm="确定清空全部 AI 缓存结果吗？此操作不可恢复。">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <button type="submit" class="btn btn-danger">清空全部</button>
+    </form>
+  </div>
+
+  <section class="card" aria-labelledby="results-stats-title">
+    <h2 id="results-stats-title">统计与用量</h2>
+    <div class="stat-grid stat-grid-compact">
+      <div class="stat-card"><span class="stat-label">结果总数</span><span class="stat-value">{{.Stats.Total}}</span></div>
+      <div class="stat-card"><span class="stat-label">经文总结</span><span class="stat-value">{{.Stats.Summary}}</span></div>
+      <div class="stat-card"><span class="stat-label">历史背景</span><span class="stat-value">{{.Stats.History}}</span></div>
+      <div class="stat-card"><span class="stat-label">圣人诠释</span><span class="stat-value">{{.Stats.Saints}}</span></div>
+      <div class="stat-card"><span class="stat-label">祈祷指引</span><span class="stat-value">{{.Stats.Prayer}}</span></div>
+      <div class="stat-card"><span class="stat-label">今日日期</span><span class="stat-value stat-value-sm">{{if .Usage.Day}}{{.Usage.Day}}{{else}}—{{end}}</span></div>
+      <div class="stat-card"><span class="stat-label">今日调用</span><span class="stat-value">{{.Usage.Calls}}</span></div>
+      <div class="stat-card"><span class="stat-label">今日 Tokens</span><span class="stat-value">{{.Usage.Tokens}}</span></div>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="results-list-title">
+    <div class="card-head-row">
+      <div>
+        <h2 id="results-list-title">结果列表</h2>
+        <p class="muted small">共 {{.Total}} 条结果{{if .TotalPages}} · 第 {{.Page}} / {{.TotalPages}} 页{{end}}</p>
+      </div>
+      <form class="filter-form" method="get" action="/admin/ai-results">
+        <label for="filter-function">功能类型</label>
+        <select id="filter-function" name="fn">
+          <option value="">全部</option>
+          <option value="summary"{{if eq .Filter "summary"}} selected{{end}}>经文总结（summary）</option>
+          <option value="history"{{if eq .Filter "history"}} selected{{end}}>历史背景（history）</option>
+          <option value="saints"{{if eq .Filter "saints"}} selected{{end}}>圣人诠释（saints）</option>
+          <option value="prayer"{{if eq .Filter "prayer"}} selected{{end}}>祈祷指引（prayer）</option>
+        </select>
+        <button type="submit" class="btn btn-ghost btn-sm">筛选</button>
+        {{if .Filter}}<a class="btn btn-ghost btn-sm" href="/admin/ai-results">重置</a>{{end}}
+      </form>
+    </div>
+
+    {{if .Results}}
+    <div class="table-wrap">
+      <table class="admin-table results-table">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>书卷 / 章节</th>
+            <th>功能</th>
+            <th>模型</th>
+            <th>Tokens</th>
+            <th>创建时间</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .Results}}
+          <tr>
+            <td class="cell-num">{{.ID}}</td>
+            <td>{{if .BookName}}{{.BookName}}{{else}}书卷 #{{.BookID}}{{end}} 第 {{.Chapter}} 章</td>
+            <td>
+              <span class="badge badge-{{if eq .FunctionType "summary"}}summary{{else if eq .FunctionType "history"}}history{{else if eq .FunctionType "saints"}}saints{{else if eq .FunctionType "prayer"}}prayer{{else}}other{{end}}">{{.FunctionType}}</span>
+            </td>
+            <td class="cell-model">{{.Model}}</td>
+            <td class="cell-num">{{.TokensUsed}}</td>
+            <td class="cell-nowrap">{{.CreatedAt.Format "2006-01-02 15:04"}}</td>
+            <td>
+              <div class="cell-actions">
+                <a class="btn btn-sm btn-ghost" href="/admin/ai-results/{{.ID}}">查看</a>
+                <a class="btn btn-sm btn-ghost" href="/admin/ai-results/{{.ID}}/raw" target="_blank" rel="noopener">原始数据</a>
+                <form method="post" action="/admin/ai-results/{{.ID}}/delete" class="inline-form" data-confirm="确定删除这条 AI 结果吗？">
+                  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                  <button type="submit" class="btn btn-sm btn-danger">删除</button>
+                </form>
+              </div>
+            </td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    {{else}}
+    <p class="muted">暂无 AI 结果{{if .Filter}}（当前筛选：{{.Filter}}）{{end}}。</p>
+    {{end}}
+
+    {{if or .HasPrev .HasNext}}
+    <nav class="pagination" aria-label="结果分页">
+      {{if .HasPrev}}
+      <a class="btn btn-ghost btn-sm" href="{{.PrevURL}}" rel="prev">← 上一页</a>
+      {{else}}
+      <span class="btn btn-ghost btn-sm disabled" aria-disabled="true">← 上一页</span>
+      {{end}}
+      <span class="page-info">第 {{.Page}} / {{.TotalPages}} 页 · 共 {{.Total}} 条</span>
+      {{if .HasNext}}
+      <a class="btn btn-ghost btn-sm" href="{{.NextURL}}" rel="next">下一页 →</a>
+      {{else}}
+      <span class="btn btn-ghost btn-sm disabled" aria-disabled="true">下一页 →</span>
+      {{end}}
+    </nav>
+    {{end}}
+  </section>
+</main>
+<script src="{{.Site.AdminJS}}" defer></script>
+</body>
+</html>

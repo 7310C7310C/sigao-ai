@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+{{template "admin_head" .}}
+</head>
+<body class="admin-body admin-login-body">
+<main class="admin-login-wrap">
+  <div class="login-card">
+    <div class="admin-brand login-brand">
+      <span class="admin-brand-mark" aria-hidden="true">思</span>
+      <span>思高小助手</span>
+    </div>
+    <h1>管理后台登录</h1>
+    <p class="login-desc">请输入管理员账号与密码以继续。</p>
+    {{if .Error}}
+    <div class="flash flash-error" role="alert">{{.Error}}</div>
+    {{end}}
+    <form class="admin-form" method="post" action="/admin/login">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <div class="form-field">
+        <label for="username">用户名</label>
+        <input id="username" type="text" name="username" value="{{.Username}}" autocomplete="username" required autofocus>
+      </div>
+      <div class="form-field">
+        <label for="password">密码</label>
+        <input id="password" type="password" name="password" autocomplete="current-password" required>
+      </div>
+      <button type="submit" class="btn btn-primary btn-block">登录</button>
+    </form>
+    <p class="login-back"><a href="/">← 返回前台网站</a></p>
+  </div>
+</main>
+</body>
+</html>

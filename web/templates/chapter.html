@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+{{template "site_head" .}}
+<link rel="canonical" href="{{.Canonical}}">
+{{if .NextURL}}<link rel="prefetch" href="{{.NextURL}}">{{end}}
+</head>
+<body class="page-chapter">
+{{template "site_header" .}}
+<main id="main" class="chapter-main" data-book-id="{{.Book.ID}}" data-book-slug="{{.Book.Slug}}" data-book-name="{{.Book.Name}}" data-chapter="{{.Chapter}}" data-prev-url="{{.PrevURL}}" data-next-url="{{.NextURL}}">
+  <div class="container">
+    <article class="chapter-page">
+      <nav class="breadcrumb" aria-label="面包屑">
+        <a href="/">首页</a>
+        <span class="crumb-sep" aria-hidden="true">/</span>
+        <a href="/book/{{.Book.Slug}}/">{{.Book.Name}}</a>
+        <span class="crumb-sep" aria-hidden="true">/</span>
+        <span aria-current="page">第 {{.Chapter}} 章</span>
+      </nav>
+
+      <header class="chapter-head">
+        <h1>{{.Book.Name}} 第 {{.Chapter}} 章</h1>
+        <p class="chapter-sub">思高圣经 · {{.Book.Testament}}{{if .Book.Category}} · {{.Book.Category}}{{end}}</p>
+      </header>
+
+      <nav class="chapter-nav chapter-nav-top" aria-label="章节导航">
+        {{if .Prev}}
+        <a class="nav-btn nav-prev" href="{{.PrevURL}}" rel="prev"><span class="nav-arrow" aria-hidden="true">←</span><span class="nav-label">{{.PrevLabel}}</span></a>
+        {{else}}
+        <span class="nav-btn nav-prev disabled" aria-disabled="true"><span class="nav-arrow" aria-hidden="true">←</span><span class="nav-label">上一章</span></span>
+        {{end}}
+        {{if .Next}}
+        <a class="nav-btn nav-next" href="{{.NextURL}}" rel="next"><span class="nav-label">{{.NextLabel}}</span><span class="nav-arrow" aria-hidden="true">→</span></a>
+        {{else}}
+        <span class="nav-btn nav-next disabled" aria-disabled="true"><span class="nav-label">下一章</span><span class="nav-arrow" aria-hidden="true">→</span></span>
+        {{end}}
+      </nav>
+
+      <noscript>
+        <p class="noscript-note">当前浏览器已禁用 JavaScript：仍可正常阅读经文与切换章节，但 AI 读经辅助、阅读进度记录及字号/主题设置无法使用。</p>
+      </noscript>
+
+      <section class="chapter-text" aria-label="经文">
+        {{range .Verses}}
+        <div class="verse{{if eq .Type "note"}} note{{end}}" id="v-{{.LineIndex}}" data-line="{{.LineIndex}}" data-ref="{{.VerseRef}}">{{if .VerseRef}}<span class="vn">{{.VerseRef}}</span>{{end}}<span class="vt">{{.Text}}</span></div>
+        {{end}}
+      </section>
+
+      <section class="ai-actions" aria-labelledby="ai-actions-title">
+        <div class="ai-actions-head">
+          <h2 id="ai-actions-title" class="section-title">AI 读经辅助</h2>
+          <p class="ai-disclaimer">内容由 AI 生成，采用天主教视角，仅供参考，请以圣经原文与教会训导为准。</p>
+        </div>
+        <div class="ai-buttons">
+          {{range .AIFunctions}}
+          <button type="button" class="ai-btn" data-ai-function="{{.Key}}">{{.Name}}</button>
+          {{end}}
+        </div>
+      </section>
+
+      <nav class="chapter-nav chapter-nav-bottom" aria-label="章节导航（底部）">
+        {{if .Prev}}
+        <a class="nav-btn" href="{{.PrevURL}}" rel="prev"><span class="nav-arrow" aria-hidden="true">←</span><span class="nav-label">{{.PrevLabel}}</span></a>
+        {{else}}
+        <span class="nav-btn disabled" aria-disabled="true"><span class="nav-arrow" aria-hidden="true">←</span><span class="nav-label">上一章</span></span>
+        {{end}}
+        {{if .Next}}
+        <a class="nav-btn" href="{{.NextURL}}" rel="next"><span class="nav-label">{{.NextLabel}}</span><span class="nav-arrow" aria-hidden="true">→</span></a>
+        {{else}}
+        <span class="nav-btn disabled" aria-disabled="true"><span class="nav-label">下一章</span><span class="nav-arrow" aria-hidden="true">→</span></span>
+        {{end}}
+      </nav>
+
+      <p class="chapter-back"><a class="btn btn-ghost" href="/book/{{.Book.Slug}}/">返回《{{.Book.Name}}》目录</a></p>
+    </article>
+  </div>
+
+  <section id="ai-panel" class="ai-panel" hidden aria-labelledby="ai-panel-title">
+    <div class="ai-panel-head">
+      <h2 id="ai-panel-title" class="ai-panel-title">AI 读经辅助</h2>
+      <button type="button" id="ai-close" class="ai-close" aria-label="关闭 AI 面板">关闭</button>
+    </div>
+    <div class="ai-panel-body">
+      <div id="ai-status" class="ai-status" role="status" aria-live="polite" hidden>
+        <span class="loading-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+        <span id="ai-status-text">正在生成…</span>
+      </div>
+      <div id="ai-error" class="ai-error" role="alert" hidden></div>
+      <div id="ai-pending" class="ai-pending" hidden></div>
+      <div id="ai-content" class="ai-content" hidden></div>
+    </div>
+    <div class="ai-panel-foot">
+      <button type="button" class="ai-regenerate btn btn-ghost" hidden>重新生成新回答</button>
+    </div>
+  </section>
+</main>
+{{template "site_footer" .}}
+<script src="{{.Site.AssetJS}}" defer></script>
+</body>
+</html>
