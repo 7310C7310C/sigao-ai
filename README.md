@@ -46,10 +46,10 @@ Excel 导入格式（第一个工作表，第一行表头）：
 - 搜索只索引编号经文（`type='verse'`），21 条注释行不参与搜索（有意设计）。
 - 生成入口：`POST /api/ai/generate`，JSON body `{book_id, chapter, function_type, lang, stream, force}`。
   - 非流式（默认）：返回 `{ok, id, html, content, citations, cached, model}`。
-  - 流式（`stream:true` 或 `Accept: text/event-stream`）：返回 SSE，事件 `delta`（`{"text":"..."}`）、`done`（含服务端渲染并清洗的 `html`）、`error`。
+  - 流式（`stream:true` 或 `Accept: text/event-stream`）：返回 SSE，事件 `html`（服务端即时渲染并清洗的 HTML 快照，客户端直接显示最终形态）、`done`（完整 `html` + citations）、`error`。不再输出裸 Markdown `delta`。
 - 并发：同一缓存键的并发生成会合并（singleflight）；全局并发上限 `AI_MAX_CONCURRENCY`。
 - 费用护栏：每 IP 每小时请求上限、每 IP 10 分钟强制重新生成上限、全局每日生成上限（SQLite 原子预占，失败释放；缓存命中不计费/不受限）。
-- 输出：Markdown 在服务端用 goldmark（禁止 raw HTML）渲染并经 bluemonday 清洗后才缓存；引用链接只允许 http/https。
+- 输出：Markdown 在服务端用 goldmark（禁止 raw HTML）渲染并经 bluemonday 清洗后才缓存；引用链接只允许 http/https。若上游在回答前附上 `[Verified Bible text …]` 原文块，服务端会剥离，不显示也不缓存。
 
 ## 运维
 

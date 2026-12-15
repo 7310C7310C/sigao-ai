@@ -223,22 +223,28 @@ func (s *Service) Generate(ctx context.Context, bookID int64, chapter int, funct
 	if !force {
 		cached, err := s.st.FindAIResponse(ctx, bookID, chapter, functionType, lang, inputHash, promptHash, mname)
 		if err == nil && cached != nil {
-			citations := store.ParseCitations(cached.CitationsJSON)
-			if citations == nil {
-				citations = []model.Citation{}
+			if StripUpstreamArtifacts(cached.ContentMD) != cached.ContentMD {
+				// Legacy cache rows may contain the upstream verified-Scripture
+				// preamble. Ignore them and generate a clean answer.
+				log.Printf("ai: ignoring cached response with upstream artifact id=%d", cached.ID)
+			} else {
+				citations := store.ParseCitations(cached.CitationsJSON)
+				if citations == nil {
+					citations = []model.Citation{}
+				}
+				log.Printf("ai: cache hit book=%d chapter=%d fn=%s lang=%s id=%d", bookID, chapter, functionType, lang, cached.ID)
+				return &Result{
+					ID:          cached.ID,
+					ContentMD:   cached.ContentMD,
+					ContentHTML: cached.ContentHTML,
+					Citations:   citations,
+					Cached:      true,
+					Model:       cached.Model,
+					InputHash:   cached.InputHash,
+					PromptHash:  cached.PromptHash,
+					TokensUsed:  cached.TokensUsed,
+				}, nil
 			}
-			log.Printf("ai: cache hit book=%d chapter=%d fn=%s lang=%s id=%d", bookID, chapter, functionType, lang, cached.ID)
-			return &Result{
-				ID:          cached.ID,
-				ContentMD:   cached.ContentMD,
-				ContentHTML: cached.ContentHTML,
-				Citations:   citations,
-				Cached:      true,
-				Model:       cached.Model,
-				InputHash:   cached.InputHash,
-				PromptHash:  cached.PromptHash,
-				TokensUsed:  cached.TokensUsed,
-			}, nil
 		}
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
 			if ctx.Err() != nil {
@@ -412,7 +418,7 @@ func (s *Service) runGeneration(ctx context.Context, p generationParams, onDelta
 		return nil, err
 	}
 
-	cleanedMD := StripFootnoteDefinitions(up.Content)
+	cleanedMD := StripFootnoteDefinitions(StripUpstreamArtifacts(up.Content))
 	citations := up.Citations
 	if citations == nil {
 		citations = []model.Citation{}

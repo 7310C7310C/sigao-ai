@@ -353,3 +353,74 @@ func TestCopyUploadLimited(t *testing.T) {
 		t.Fatalf("copyUploadLimited(11 bytes, limit 10) error = %v, want errUploadTooLarge", err)
 	}
 }
+
+func TestAIGenerateStreamsHTMLSnapshotsWithoutVerifiedText(t *testing.T) {
+	env := newHandlerTestEnv(t)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
+		flusher, _ := w.(http.Flusher)
+		chunks := []string{
+			"[Verified Bible text — Si'gao]\n創世紀 1:1: 在起初天主創造了天地。\n\n---\n\n",
+			"以下回答由 Magisterium AI 提供。\n\n",
+			"**天主**创造天地，并赐给人尊严。",
+		}
+		for _, c := range chunks {
+			payload, _ := json.Marshal(map[string]any{
+				"choices": []any{map[string]any{"delta": map[string]any{"content": c}}},
+			})
+			_, _ = io.WriteString(w, "data: "+string(payload)+"\n\n")
+			if flusher != nil {
+				flusher.Flush()
+			}
+		}
+		_, _ = io.WriteString(w, "data: [DONE]\n\n")
+	}))
+	defer upstream.Close()
+	env.cfg.MagisteriumURL = upstream.URL
+	env.cfg.MagisteriumStream = true
+
+	body := strings.NewReader(`{"book_id":1,"chapter":1,"function_type":"summary","stream":true,"lang":"zh"}`)
+	rec := env.do(http.MethodPost, "/api/ai/generate", body, nil, "application/json")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	out := rec.Body.String()
+	if strings.Contains(out, "Verified Bible text") || strings.Contains(out, "創世紀 1:1") {
+		t.Fatalf("verified Scripture leaked into stream: %s", out)
+	}
+	// Decode SSE data lines and inspect the rendered HTML payloads (json.Marshal
+	// escapes < as \u003c, so a raw-string check is not enough).
+	var snapshots, doneHTML []string
+	event := ""
+	for _, line := range strings.Split(out, "\n") {
+		switch {
+		case strings.HasPrefix(line, "event: "):
+			event = strings.TrimPrefix(line, "event: ")
+		case strings.HasPrefix(line, "data: "):
+			var payload map[string]any
+			if err := json.Unmarshal([]byte(strings.TrimPrefix(line, "data: ")), &payload); err != nil {
+				continue
+			}
+			if h, ok := payload["html"].(string); ok {
+				if event == "html" {
+					snapshots = append(snapshots, h)
+				}
+				if event == "done" {
+					doneHTML = append(doneHTML, h)
+				}
+			}
+		}
+	}
+	if len(snapshots) == 0 {
+		t.Fatalf("missing html snapshot events: %s", out)
+	}
+	if len(doneHTML) == 0 {
+		t.Fatalf("missing done html event: %s", out)
+	}
+	if !strings.Contains(doneHTML[0], "<strong>天主</strong>") {
+		t.Fatalf("done html is not rendered Markdown: %q", doneHTML[0])
+	}
+	if strings.Contains(doneHTML[0], "Verified Bible text") {
+		t.Fatalf("done html contains verified Scripture: %q", doneHTML[0])
+	}
+}

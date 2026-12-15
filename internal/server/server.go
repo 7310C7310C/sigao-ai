@@ -299,14 +299,39 @@ func (s *Server) handleAIGenerate(w http.ResponseWriter, r *http.Request) {
 
 	streamCtx, cancelStream := context.WithCancel(r.Context())
 	defer cancelStream()
+	var streamRaw strings.Builder
+	var lastSnapshot time.Time
+	lastSnapshotLen := 0
+	emitSnapshot := func() {
+		raw := streamRaw.String()
+		if ai.UpstreamArtifactPending(raw) {
+			return
+		}
+		cleaned := ai.StripUpstreamArtifacts(raw)
+		if strings.TrimSpace(cleaned) == "" {
+			return
+		}
+		if time.Since(lastSnapshot) < 200*time.Millisecond && len(raw)-lastSnapshotLen < 256 {
+			return
+		}
+		html := ai.RenderMarkdown(cleaned, 0)
+		if html == "" {
+			return
+		}
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(60 * time.Second))
+		if !writeEvent("html", map[string]any{"html": html}) {
+			cancelStream()
+			return
+		}
+		lastSnapshot = time.Now()
+		lastSnapshotLen = len(raw)
+	}
 	res, err := s.aiSvc.Generate(streamCtx, req.BookID, req.Chapter, req.FunctionType, req.Lang, req.Force, func(text string) {
 		if text == "" {
 			return
 		}
-		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(60 * time.Second))
-		if !writeEvent("delta", map[string]any{"text": text}) {
-			cancelStream()
-		}
+		streamRaw.WriteString(text)
+		emitSnapshot()
 	})
 	if err != nil {
 		if r.Context().Err() != nil {

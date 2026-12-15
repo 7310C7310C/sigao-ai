@@ -566,6 +566,7 @@
       var eventName = '';
       var dataLines = [];
       var pendingText = '';
+      var liveHtml = false;
       var finished = false;
 
       function dispatch() {
@@ -581,7 +582,24 @@
           else if (data && typeof data.text === 'string') ev = 'delta';
           else if (data && (data.message || data.error)) ev = 'error';
         }
-        if (ev === 'delta') {
+        if (ev === 'html') {
+          // Server-rendered, sanitized snapshot of the partial answer.
+          var html = data && typeof data.html === 'string' ? data.html : '';
+          if (html) {
+            liveHtml = true;
+            pendingText = '';
+            if (pendingEl) { pendingEl.hidden = true; pendingEl.textContent = ''; }
+            if (contentEl) {
+              var keepTop = contentEl.scrollTop;
+              var atBottom = contentEl.scrollHeight - contentEl.scrollTop - contentEl.clientHeight < 80;
+              contentEl.innerHTML = html;
+              contentEl.hidden = false;
+              if (atBottom) contentEl.scrollTop = contentEl.scrollHeight;
+              else contentEl.scrollTop = keepTop;
+            }
+          }
+        } else if (ev === 'delta') {
+          if (liveHtml) return;
           var text = data && typeof data.text === 'string' ? data.text : '';
           if (text) {
             pendingText += text;
