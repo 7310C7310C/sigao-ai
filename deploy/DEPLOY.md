@@ -35,8 +35,8 @@ DB_PATH=/opt/sigao/data/sigao.db
 STATIC_ROOT=/var/www/sigao
 BACKUP_DIR=/opt/sigao/backups
 ADMIN_USERNAME=...
-ADMIN_PASS=<随机强密码，不能含示例占位符>
-SESSION_SECRET=<至少 32 字符随机值>
+ADMIN_PASS=<见下方：随机强密码，勿保留占位符>
+SESSION_SECRET=<至少 32 字符随机值，可用 openssl rand -hex 32>
 MAGISTERIUM_API_KEY=...
 MAGISTERIUM_API_URL=https://www.magisterium.com/api/v1/chat/completions
 MAGISTERIUM_MODEL=magisterium-1
@@ -46,6 +46,8 @@ AI_PER_IP_HOUR=60
 AI_FORCE_PER_IP_10MIN=5
 AI_MAX_CONCURRENCY=3
 ```
+
+`ADMIN_PASS` 必须至少 12 个字符、包含至少两类字符且不能是占位符/全同字符；可用 `openssl rand -base64 24` 生成。`SESSION_SECRET` 必须至少 32 字符随机值（`openssl rand -hex 32`）。未知或拼错的 `APP_ENV` 一律按 production 处理。
 
 ## 3. 初始化数据与静态站
 
@@ -61,22 +63,44 @@ CLI 导入同样执行完整正典 guard（73 卷、1,328 章、≥35,000 行）
 
 ```bash
 install -m 0644 deploy/sigao.service /etc/systemd/system/sigao.service
+install -m 0755 deploy/sigao-backup.py /usr/local/bin/sigao-backup.py
+install -m 0644 deploy/sigao-backup.cron /etc/cron.d/sigao-backup
 systemctl daemon-reload
 systemctl enable --now sigao.service
 curl -fsS http://127.0.0.1:3210/healthz
 
 install -m 0644 deploy/nginx-sigao-limits.conf /etc/nginx/conf.d/sigao-limits.conf
-cp /etc/nginx/sites-available/sigao.app /root/archive/sigao.app.pre-rewrite
+cp /etc/nginx/sites-available/sigao.app /root/archive/sigao-legacy-20261215/nginx-sigao.app.pre-rewrite
 install -m 0644 deploy/nginx-sigao.app.conf /etc/nginx/sites-available/sigao.app
 nginx -t && systemctl reload nginx
 ```
 
 nginx 默认请求体限制 8KB（`/admin/` 单独 40MB，`/api/` 8KB + 限流，`/search` 限流）。切换后运行 `deploy/verify.sh https://sigao.app`，再手工验证：真实 AI 生成（SSE 流 + 缓存命中）、后台登录/CSRF/导入页、`/search`、HSTS/CSP/cookie flags 及 10MB POST 返回 413。
 
+## 4b. 验收后清理旧站（仅在 verify + 真实 AI/后台验证通过后）
+
+```bash
+# 1) 记录新站状态（可选）
+/opt/sigao/bin/sigao check
+readlink /var/www/sigao/current
+
+# 2) 移除旧 Docker 项目、MySQL 数据卷与旧源码（旧数据已备份到 /root/archive/sigao-legacy-20261215）
+docker compose -p sigao-ai down -v --remove-orphans 2>/dev/null || true
+docker rm -f sigao-ai-web-1 sigao-ai-mysql-1 2>/dev/null || true
+docker volume rm sigao-ai_db_data 2>/dev/null || true
+rm -rf /var/www/sigao-ai /var/www/sigao-tmp-20261120
+
+# 3) 确认 3000 不再监听、3210/静态新站正常
+ss -ltnp | grep -E ':3000|:3210' || true
+curl -fsS https://sigao.app/healthz
+```
+
+清理后回滚只能使用静态 release 符号链接 + `/opt/sigao/backups` 的 SQLite 备份（见下节），旧 Express 回滚路径不再存在。
+
 ## 5. 回滚
 
 ### 清理旧 Docker 之前
-1. `cp /root/archive/sigao.app.pre-rewrite /etc/nginx/sites-available/sigao.app && nginx -t && systemctl reload nginx`（恢复旧 Express，停止向 Go 转发）。
+1. `cp /root/archive/sigao-legacy-20261215/nginx-sigao.app.pre-rewrite /etc/nginx/sites-available/sigao.app && nginx -t && systemctl reload nginx`（恢复旧 Express，停止向 Go 转发）。
 2. `systemctl stop sigao.service`。
 旧 Docker 仍在时即回到原站点。
 
@@ -89,4 +113,5 @@ nginx 默认请求体限制 8KB（`/admin/` 单独 40MB，`/api/` 8KB + 限流�
 
 - 每日 04:15 cron（`deploy/sigao-backup.cron` → `/usr/local/bin/sigao-backup.py`，保留 14 天）或手动 `/opt/sigao/bin/sigao backup`。
 - 备份文件权限 0600，位于 `/opt/sigao/backups`。
-- 恢复演练步骤：把备份复制到临时路径 → `sqlite3`/Python 校验 book/verse 计数 → 在停服务的前提下替换并启动验证 `/healthz`、章节页与搜索。
+- 恢复演练步骤：把备份复制到临时路径 → `python3 -c "import sqlite3; c=sqlite3.connect('...'); print(c.execute('select count(*) from books').fetchone(), c.execute('select count(*) from verses').fetchone())"`（本机无 `sqlite3` CLI）或 `DB_PATH=... /opt/sigao/bin/sigao check` → 在停服务的前提下替换并启动验证 `/healthz`、章节页与搜索。
+- 备份文件权限为 0600；旧文件如为 0644 请一并 `chmod 600`。

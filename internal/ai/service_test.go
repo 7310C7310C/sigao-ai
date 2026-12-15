@@ -1215,3 +1215,99 @@ func TestServiceDailyLimitConcurrent(t *testing.T) {
 		t.Fatalf("usage = %+v, want calls=1 tokens=7", usage)
 	}
 }
+
+func TestServiceSingleflightLeaderCancelKeepsWaiter(t *testing.T) {
+	st, bookID := setupTestStore(t)
+	var calls int32
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var once sync.Once
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&calls, 1)
+		once.Do(func() { close(started) })
+		select {
+		case <-release:
+		case <-r.Context().Done():
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"等待者仍可取得答案"}}],"usage":{"total_tokens":5}}`)
+	}))
+	defer srv.Close()
+
+	svc := NewService(testConfig(srv.URL, false), st)
+	leaderCtx, cancelLeader := context.WithCancel(context.Background())
+	leaderOut := make(chan error, 1)
+	go func() {
+		_, err := svc.Generate(leaderCtx, bookID, 1, "summary", "zh", false, nil)
+		leaderOut <- err
+	}()
+
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("upstream call did not start")
+	}
+
+	waiterCtx, cancelWaiter := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancelWaiter()
+	waiterOut := make(chan struct {
+		res *Result
+		err error
+	}, 1)
+	go func() {
+		r, err := svc.Generate(waiterCtx, bookID, 1, "summary", "zh", false, nil)
+		waiterOut <- struct {
+			res *Result
+			err error
+		}{r, err}
+	}()
+
+	// Wait until the waiter is registered on the inflight call.
+	deadline := time.Now().Add(2 * time.Second)
+	joined := false
+	for time.Now().Before(deadline) {
+		svc.mu.Lock()
+		waiters := 0
+		for _, c := range svc.inflight {
+			if c.waiters > waiters {
+				waiters = c.waiters
+			}
+		}
+		svc.mu.Unlock()
+		if waiters >= 2 {
+			joined = true
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !joined {
+		t.Fatal("waiter did not join inflight call")
+	}
+
+	cancelLeader()
+	select {
+	case err := <-leaderOut:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("leader err = %v, want context.Canceled", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("leader did not return after cancel")
+	}
+	close(release)
+
+	select {
+	case out := <-waiterOut:
+		if out.err != nil {
+			t.Fatalf("waiter failed after leader disconnect: %v", out.err)
+		}
+		if out.res == nil || out.res.ContentMD != "等待者仍可取得答案" {
+			t.Fatalf("waiter unexpected result: %+v", out.res)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("waiter did not finish")
+	}
+	if got := atomic.LoadInt32(&calls); got != 1 {
+		t.Fatalf("upstream calls = %d, want 1", got)
+	}
+}

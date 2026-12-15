@@ -55,7 +55,9 @@ func (s *Server) rebuildAll() error {
 func (s *Server) backupBeforeImport() (string, error) {
 	name := "pre-import-" + time.Now().Format("20060102-150405") + ".db"
 	dest := filepath.Join(s.cfg.BackupDir, name)
-	if err := s.st.BackupTo(context.Background(), dest); err != nil {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	if err := s.st.BackupTo(ctx, dest); err != nil {
 		return "", err
 	}
 	// Keep the 20 most recent pre-import backups.

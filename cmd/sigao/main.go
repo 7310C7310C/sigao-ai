@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sort"
 	"syscall"
 	"time"
 
@@ -22,6 +23,12 @@ import (
 	"github.com/7310C7310C/sigao-ai/internal/server"
 	"github.com/7310C7310C/sigao-ai/internal/site"
 	"github.com/7310C7310C/sigao-ai/internal/store"
+)
+
+// BuildCommit and BuildTree may be injected with -ldflags "-X main.BuildCommit=... -X main.BuildTree=...".
+var (
+	BuildCommit = "unknown"
+	BuildTree   = "unknown"
 )
 
 func main() {
@@ -45,6 +52,8 @@ func main() {
 		err = runCheck(os.Args[2:])
 	case "backup":
 		err = runBackup(os.Args[2:])
+	case "version":
+		fmt.Printf("sigao commit=%s tree=%s\n", BuildCommit, BuildTree)
 	case "help", "-h", "--help":
 		usage()
 	default:
@@ -67,6 +76,7 @@ func usage() {
   sigao migrate               初始化/升级数据库与默认提示词
   sigao check                 查看数据库统计
   sigao backup [--out FILE]   在线备份 SQLite 数据库
+  sigao version               输出构建版本信息
 
 配置: 环境变量（或 SIGAO_ENV_FILE / /etc/sigao/sigao.env）
 `)
@@ -165,6 +175,7 @@ func runImport(args []string) error {
 	if err := st.BackupTo(ctx, backupPath); err != nil {
 		return fmt.Errorf("pre-import backup failed: %w", err)
 	}
+	pruneBackups(cfg.BackupDir, "pre-import-*.db", 20)
 	fmt.Printf("backup=%s\n", backupPath)
 	report, err := importer.ImportFileCanon(ctx, st.DB(), *file)
 	if err != nil {
@@ -206,6 +217,9 @@ func runBackup(args []string) error {
 	if dest == "" {
 		dest = filepath.Join(cfg.BackupDir, "sigao-"+time.Now().Format("20060102-150405")+".db")
 	}
+	if sameFile(dest, cfg.DBPath) {
+		return errors.New("backup destination must not be the live DB_PATH")
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	if err := st.BackupTo(ctx, dest); err != nil {
@@ -213,6 +227,26 @@ func runBackup(args []string) error {
 	}
 	fmt.Printf("backup=%s\n", dest)
 	return nil
+}
+
+func sameFile(a, b string) bool {
+	if filepath.Clean(a) == filepath.Clean(b) {
+		return true
+	}
+	sa, erra := os.Stat(a)
+	sb, errb := os.Stat(b)
+	return erra == nil && errb == nil && os.SameFile(sa, sb)
+}
+
+func pruneBackups(dir, pattern string, keep int) {
+	matches, _ := filepath.Glob(filepath.Join(dir, pattern))
+	if len(matches) <= keep {
+		return
+	}
+	sort.Strings(matches)
+	for _, old := range matches[:len(matches)-keep] {
+		_ = os.Remove(old)
+	}
 }
 
 func runServe(args []string) error {

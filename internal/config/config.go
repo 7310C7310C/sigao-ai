@@ -63,7 +63,7 @@ func Load() (*Config, error) {
 	rawEnv := strings.ToLower(env("APP_ENV", "production"))
 	appEnv := "production"
 	switch rawEnv {
-	case "development", "dev", "test":
+	case "development", "dev":
 		appEnv = rawEnv
 	}
 	cfg := &Config{
@@ -92,7 +92,7 @@ func Load() (*Config, error) {
 		return nil, errors.New("ADMIN_PASS is required")
 	}
 	if cfg.AppEnv == "production" {
-		if isPlaceholder(cfg.AdminPass) || len(cfg.AdminPass) < 12 {
+		if isPlaceholder(cfg.AdminPass) || len(cfg.AdminPass) < 12 || allSameRune(cfg.AdminPass) || charClasses(cfg.AdminPass) < 2 {
 			return nil, errors.New("ADMIN_PASS is missing, a placeholder, or too weak for production; set a strong password")
 		}
 		if cfg.SessionSecret == "" || len(cfg.SessionSecret) < 32 || isPlaceholder(cfg.SessionSecret) || allSameRune(cfg.SessionSecret) {
@@ -112,6 +112,9 @@ func isPlaceholder(v string) bool {
 	if l == "" {
 		return true
 	}
+	if strings.ContainsAny(l, "<>") || strings.Contains(l, "随机") || strings.Contains(l, "占位") {
+		return true
+	}
 	for _, bad := range []string{
 		"change_this", "change_me", "changeme", "your_", "your-", "example",
 		"placeholder", "password", "dev-only", "secret_here", "xxxx", "000000",
@@ -125,6 +128,29 @@ func isPlaceholder(v string) bool {
 		return true
 	}
 	return false
+}
+
+func charClasses(s string) int {
+	var lower, upper, digit, symbol bool
+	for _, r := range s {
+		switch {
+		case r >= 'a' && r <= 'z':
+			lower = true
+		case r >= 'A' && r <= 'Z':
+			upper = true
+		case r >= '0' && r <= '9':
+			digit = true
+		default:
+			symbol = true
+		}
+	}
+	n := 0
+	for _, ok := range []bool{lower, upper, digit, symbol} {
+		if ok {
+			n++
+		}
+	}
+	return n
 }
 
 func allSameRune(s string) bool {

@@ -73,9 +73,11 @@ type Service struct {
 }
 
 type inflightCall struct {
-	done   chan struct{}
-	result *Result
-	err    error
+	done    chan struct{}
+	result  *Result
+	err     error
+	waiters int
+	cancel  context.CancelFunc
 }
 
 type generationParams struct {
@@ -258,23 +260,6 @@ func (s *Service) Generate(ctx context.Context, bookID int64, chapter int, funct
 
 	key := fmt.Sprintf("%d:%d:%s:%s:%s:%s", bookID, chapter, functionType, lang, inputHash, promptHash)
 
-	s.mu.Lock()
-	if call, ok := s.inflight[key]; ok {
-		s.mu.Unlock()
-		select {
-		case <-call.done:
-			if call.err != nil {
-				return nil, call.err
-			}
-			return cloneResult(call.result), nil
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		}
-	}
-	call := &inflightCall{done: make(chan struct{})}
-	s.inflight[key] = call
-	s.mu.Unlock()
-
 	params := generationParams{
 		bookID:       bookID,
 		chapter:      chapter,
@@ -285,21 +270,70 @@ func (s *Service) Generate(ctx context.Context, bookID int64, chapter int, funct
 		promptHash:   promptHash,
 		messages:     messages,
 	}
-	res, genErr := s.runGeneration(ctx, params, onDelta)
 
 	s.mu.Lock()
-	if res != nil {
-		call.result = cloneResult(res)
+	if call, ok := s.inflight[key]; ok {
+		call.waiters++
+		s.mu.Unlock()
+		select {
+		case <-call.done:
+			if call.err != nil {
+				return nil, call.err
+			}
+			return cloneResult(call.result), nil
+		case <-ctx.Done():
+			s.leaveInflight(call)
+			return nil, ctx.Err()
+		}
 	}
-	call.err = genErr
-	delete(s.inflight, key)
-	close(call.done)
+	// Generation runs with a detached context so a disconnecting leader does
+	// not cancel the shared upstream call while other waiters are attached.
+	genCtx, genCancel := context.WithTimeout(context.WithoutCancel(ctx), 150*time.Second)
+	call := &inflightCall{done: make(chan struct{}), waiters: 1, cancel: genCancel}
+	s.inflight[key] = call
 	s.mu.Unlock()
 
-	if genErr != nil {
-		return nil, genErr
+	delta := func(text string) {
+		if onDelta != nil && ctx.Err() == nil {
+			onDelta(text)
+		}
 	}
-	return res, nil
+	go func() {
+		res, genErr := s.runGeneration(genCtx, params, delta)
+		s.mu.Lock()
+		if res != nil {
+			call.result = cloneResult(res)
+		}
+		call.err = genErr
+		if s.inflight[key] == call {
+			delete(s.inflight, key)
+		}
+		close(call.done)
+		s.mu.Unlock()
+		genCancel()
+	}()
+
+	select {
+	case <-call.done:
+		if call.err != nil {
+			return nil, call.err
+		}
+		return cloneResult(call.result), nil
+	case <-ctx.Done():
+		s.leaveInflight(call)
+		return nil, ctx.Err()
+	}
+}
+
+func (s *Service) leaveInflight(call *inflightCall) {
+	s.mu.Lock()
+	if call.waiters > 0 {
+		call.waiters--
+	}
+	if call.waiters == 0 && call.cancel != nil {
+		call.cancel()
+	}
+	s.mu.Unlock()
 }
 
 func (s *Service) loadPrompts(ctx context.Context, functionType, lang string) (string, string, error) {

@@ -180,7 +180,6 @@ func TestLoadNonProductionEnvironments(t *testing.T) {
 	}{
 		{"development", "development"},
 		{"dev", "dev"},
-		{"test", "test"},
 		{"DEVELOPMENT", "development"},
 	}
 	for _, tc := range cases {
@@ -199,6 +198,39 @@ func TestLoadNonProductionEnvironments(t *testing.T) {
 			}
 			if cfg.SessionSecret == "" {
 				t.Error("SessionSecret is empty in non-production environment")
+			}
+		})
+	}
+}
+
+func TestLoadTestEnvTreatedAsProduction(t *testing.T) {
+	setHermeticConfigEnv(t)
+	t.Setenv("APP_ENV", "test")
+	t.Setenv("ADMIN_USERNAME", "admin")
+	t.Setenv("ADMIN_PASS", "Str0ng-Random-Admin-Pass-42")
+	t.Setenv("SESSION_SECRET", "")
+	if cfg, err := Load(); err == nil {
+		t.Fatalf("Load() = %+v, want error for APP_ENV=test with empty SESSION_SECRET", cfg)
+	}
+}
+
+func TestLoadRejectsWeakProductionAdminPasswords(t *testing.T) {
+	cases := []string{
+		"<随机强密码，不能含示例占位符>",
+		"<random-strong-password>",
+		"123456789012",
+		"aaaaaaaaaaaa",
+		"aaaaaaaaaaab",
+	}
+	for _, pass := range cases {
+		t.Run(pass, func(t *testing.T) {
+			setHermeticConfigEnv(t)
+			t.Setenv("APP_ENV", "production")
+			t.Setenv("ADMIN_USERNAME", "admin")
+			t.Setenv("ADMIN_PASS", pass)
+			t.Setenv("SESSION_SECRET", testStrongSessionSecret)
+			if cfg, err := Load(); err == nil {
+				t.Fatalf("Load() = %+v, want error for weak production ADMIN_PASS %q", cfg, pass)
 			}
 		})
 	}
