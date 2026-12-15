@@ -418,7 +418,11 @@ func (s *Service) runGeneration(ctx context.Context, p generationParams, onDelta
 		return nil, err
 	}
 
-	cleanedMD := StripFootnoteDefinitions(StripUpstreamArtifacts(up.Content))
+	cleanedMD := StripUpstreamArtifacts(up.Content)
+	if strings.TrimSpace(cleanedMD) == "" {
+		return nil, &ServiceError{Status: 502, Message: "AI 服务返回内容为空，请稍后重试", Err: errors.New("upstream content was only a verified Scripture artifact")}
+	}
+	cleanedMD = StripFootnoteDefinitions(cleanedMD)
 	citations := up.Citations
 	if citations == nil {
 		citations = []model.Citation{}
