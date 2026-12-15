@@ -179,7 +179,10 @@
       panel.classList.remove('is-open');
       panel.setAttribute('aria-hidden', 'true');
       if (lastTrigger && typeof lastTrigger.focus === 'function') {
-        try { lastTrigger.focus(); } catch (e) {}
+        // Keep the reading viewport: focus restoration must not scroll the page
+        // back to the AI button while the user was reading the original text.
+        try { lastTrigger.focus({ preventScroll: true }); }
+        catch (e) { try { lastTrigger.focus(); } catch (e2) {} }
       }
       closeTimer = setTimeout(function () {
         panel.hidden = true;
