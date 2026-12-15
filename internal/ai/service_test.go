@@ -1556,3 +1556,14 @@ func TestEnsureAnswerOpeningEdgeCases(t *testing.T) {
 		}
 	}
 }
+
+func TestEnsureAnswerOpeningTwoSentenceVariant(t *testing.T) {
+	legacy := "以下回答由 Magisterium AI 提供，依據《天主教教理》及教會權威文件與傳統詮釋；但不能取代神父的牧靈指導或教會訓導權。如有疑問，請諮詢教會牧者。\n\n以下按人物列出內容。"
+	got := EnsureAnswerOpening(legacy)
+	if strings.Count(got, FixedAnswerOpening) != 1 || strings.Contains(got, "如有疑問，請諮詢教會牧者") {
+		t.Errorf("two-sentence opening not fully stripped: %q", got)
+	}
+	if !strings.HasSuffix(got, "\n\n以下按人物列出內容。") {
+		t.Errorf("body lost after two-sentence opening: %q", got)
+	}
+}

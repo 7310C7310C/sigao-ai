@@ -224,12 +224,37 @@ func stripLeadingAnswerOpening(md string) string {
 			break
 		}
 		cut := len(t)
+		paraEnd := len(t)
+		if i := strings.IndexByte(t, '\n'); i >= 0 {
+			paraEnd = i
+		}
+		openingPara := t[:paraEnd]
+		// Some legacy model openings contain a second disclaimer sentence
+		// ("如有疑問，請諮詢教會牧者。"); strip through that sentence too.
+		cutAt := -1
 		if i := strings.IndexAny(t, "\n。"); i >= 0 {
+			cutAt = i
 			if strings.HasPrefix(t[i:], "。") {
 				_, size := utf8.DecodeRuneInString(t[i:])
 				cut = i + size
 			} else {
 				cut = i + 1
+			}
+		}
+		extra := ""
+		if strings.Contains(openingPara, "如有疑問") {
+			extra = "如有疑問"
+		} else if strings.Contains(openingPara, "如有疑问") {
+			extra = "如有疑问"
+		}
+		if extra != "" && cutAt >= 0 {
+			pos := strings.Index(openingPara, extra)
+			if pos >= 0 {
+				tail := openingPara[pos+len(extra):]
+				if j := strings.Index(tail, "。"); j >= 0 {
+					_, size := utf8.DecodeRuneInString(tail[j:])
+					cut = paraEnd - len(tail) + j + size
+				}
 			}
 		}
 		after := t[cut:]
