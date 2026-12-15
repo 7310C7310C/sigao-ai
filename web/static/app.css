@@ -63,11 +63,6 @@ a:hover{color:var(--accent-text);}
 .reading-meta{margin:.2rem 0 0;font-size:.78rem;color:var(--muted);}
 .hero{max-width:42rem;margin:0 auto;padding:.6rem 0 1rem;text-align:center;}
 .hero h1{margin:.35rem 0 .55rem;font-family:var(--serif);font-size:clamp(1.85rem,6vw,2.5rem);line-height:1.25;letter-spacing:.02em;}
-.hero-search{display:flex;gap:.5rem;max-width:34rem;margin:1.15rem auto 0;}
-.hero-search input{flex:1;min-width:0;height:48px;padding:.4rem .85rem;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit;font-size:.9rem;}
-.hero-search input::placeholder{color:var(--muted);opacity:1;}
-.hero-search input:focus{border-color:var(--accent-text);box-shadow:0 0 0 3px var(--ring);outline:none;}
-.hero-search .btn{min-height:48px;flex:none;}
 .testaments{margin-top:.5rem;}
 .testament{margin:1.5rem 0 1.9rem;}
 .testament-title{display:flex;align-items:center;gap:.65rem;margin:0 0 .65rem;font-family:var(--serif);font-size:1.4rem;line-height:1.3;}
