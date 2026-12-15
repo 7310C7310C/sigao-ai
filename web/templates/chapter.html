@@ -74,19 +74,19 @@
     </article>
   </div>
 
-  <section id="ai-panel" class="ai-panel" hidden aria-labelledby="ai-panel-title">
+  <section id="ai-panel" class="ai-panel" role="dialog" aria-modal="true" hidden aria-labelledby="ai-panel-title">
     <div class="ai-panel-head">
       <h2 id="ai-panel-title" class="ai-panel-title">AI 读经辅助</h2>
       <button type="button" id="ai-close" class="ai-close" aria-label="关闭 AI 面板">关闭</button>
     </div>
-    <div class="ai-panel-body">
+    <div class="ai-panel-body" tabindex="-1">
       <div id="ai-status" class="ai-status" role="status" aria-live="polite" hidden>
         <span class="loading-dots" aria-hidden="true"><span></span><span></span><span></span></span>
         <span id="ai-status-text">正在生成…</span>
       </div>
       <div id="ai-error" class="ai-error" role="alert" hidden></div>
       <div id="ai-pending" class="ai-pending" hidden></div>
-      <div id="ai-content" class="ai-content" hidden></div>
+      <div id="ai-content" class="ai-content" tabindex="-1" hidden></div>
     </div>
     <div class="ai-panel-foot">
       <button type="button" class="ai-regenerate btn btn-ghost" hidden>重新生成新回答</button>

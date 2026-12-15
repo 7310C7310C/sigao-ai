@@ -222,6 +222,11 @@ func TestEarlyDeferScriptInHead(t *testing.T) {
 			if strings.Contains(html, `<script src="`+site.AssetAIJS) {
 				t.Error("chapter.html: ai.js should be lazy-loaded, not eager")
 			}
+			for _, want := range []string{`role="dialog"`, `aria-modal="true"`, `class="ai-panel-body" tabindex="-1"`, `id="ai-content" class="ai-content" tabindex="-1"`} {
+				if !strings.Contains(html, want) {
+					t.Errorf("chapter.html: missing %q", want)
+				}
+			}
 		}
 	}
 }

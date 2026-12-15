@@ -495,6 +495,8 @@
       if (e.defaultPrevented) return;
       if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      var aiPanel = document.getElementById('ai-panel');
+      if (aiPanel && !aiPanel.hidden) return;
       var t = e.target;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
       var selector = e.key === 'ArrowLeft' ? '.nav-prev' : '.nav-next';
