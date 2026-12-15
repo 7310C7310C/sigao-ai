@@ -503,15 +503,21 @@ func ImportFile(ctx context.Context, sqlDB *sql.DB, path string) (Report, error)
 const CanonFullBooks = 73
 
 // CanonMinRows guards against importing a truncated or partial Bible export.
-const CanonMinRows = 30000
+// The canonical dataset has 35,761 rows (35,740 numbered verses + 21 notes).
+const CanonMinRows = 35000
+
+// CanonChapters is the number of chapters in the 73-book Catholic canon.
+const CanonChapters = 1328
 
 // ValidateCanon enforces a full 73-book, sufficiently complete Bible import.
 // It is used by the admin upload and CLI import paths; the lower-level
 // ImportFile remains available for focused unit tests and tooling.
 func ValidateCanon(valid []ValidRow) []string {
 	seen := make(map[string]bool, len(bookSlugs))
+	chapters := make(map[string]bool, CanonChapters)
 	for _, r := range valid {
 		seen[r.BookName] = true
+		chapters[r.BookName+"\x00"+fmt.Sprint(r.Chapter)] = true
 	}
 	var errs []string
 	if len(seen) != CanonFullBooks {
@@ -526,6 +532,9 @@ func ValidateCanon(valid []ValidRow) []string {
 	if len(missing) > 0 {
 		sort.Strings(missing)
 		errs = append(errs, "缺少书卷："+strings.Join(missing, "、"))
+	}
+	if len(chapters) != CanonChapters {
+		errs = append(errs, fmt.Sprintf("章节数量为 %d，必须为完整的 %d 章", len(chapters), CanonChapters))
 	}
 	if len(valid) < CanonMinRows {
 		errs = append(errs, fmt.Sprintf("经文行数仅 %d，低于完整圣经下限 %d，已拒绝导入以免覆盖现有数据", len(valid), CanonMinRows))

@@ -109,7 +109,7 @@ func (s *Server) handleLoginPost(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "请求格式错误", http.StatusBadRequest)
 		return
 	}
-	if !constTimeEqual(strings.TrimSpace(r.FormValue("csrf")), s.loginCSRF()) {
+	if !constTimeEqual(strings.TrimSpace(r.PostFormValue("csrf")), s.loginCSRF()) {
 		http.Error(w, "CSRF 校验失败", http.StatusForbidden)
 		return
 	}

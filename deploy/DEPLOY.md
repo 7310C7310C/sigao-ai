@@ -55,7 +55,7 @@ SIGAO_ENV_FILE=/etc/sigao/sigao.env /opt/sigao/bin/sigao check
 # 期望 books=73 verses=35740 notes=21
 ```
 
-CLI 导入同样执行完整正典 guard（73 卷、≥30,000 行）并在导入前自动写入 `BACKUP_DIR/pre-import-*.db`。
+CLI 导入同样执行完整正典 guard（73 卷、1,328 章、≥35,000 行）并在导入前自动写入 `BACKUP_DIR/pre-import-*.db`。
 
 ## 4. systemd + nginx 切换
 
@@ -71,7 +71,7 @@ install -m 0644 deploy/nginx-sigao.app.conf /etc/nginx/sites-available/sigao.app
 nginx -t && systemctl reload nginx
 ```
 
-切换后运行 `deploy/verify.sh https://sigao.app`，再手工验证：真实 AI 生成（SSE 流 + 缓存命中）、后台登录/CSRF/导入页、`/search`、HSTS/CSP/cookie flags。
+nginx 默认请求体限制 8KB（`/admin/` 单独 40MB，`/api/` 8KB + 限流，`/search` 限流）。切换后运行 `deploy/verify.sh https://sigao.app`，再手工验证：真实 AI 生成（SSE 流 + 缓存命中）、后台登录/CSRF/导入页、`/search`、HSTS/CSP/cookie flags 及 10MB POST 返回 413。
 
 ## 5. 回滚
 
