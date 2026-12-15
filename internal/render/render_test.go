@@ -9,6 +9,7 @@ import (
 	"github.com/7310C7310C/sigao-ai/internal/config"
 	"github.com/7310C7310C/sigao-ai/internal/model"
 	"github.com/7310C7310C/sigao-ai/internal/render"
+	"github.com/7310C7310C/sigao-ai/web"
 )
 
 func TestRenderAllTemplates(t *testing.T) {
@@ -105,8 +106,8 @@ func TestCSSSubsetPerTemplate(t *testing.T) {
 			data: render.ChapterPage{Site: site, Title: "章", Canonical: site.URL + "/book/matthew/1/", Book: book, Chapter: 1,
 				Verses:      []model.Verse{{ID: 1, LineIndex: 1, VerseRef: "1", Type: "verse", Text: "亚巴郎之子"}, {ID: 2, LineIndex: 2, Type: "note", Text: "注释"}},
 				AIFunctions: []render.AIFunction{{Key: "summary", Name: "经文总结"}}},
-			want:    []string{".verse .vt", ".ai-content .ai-refs", "@keyframes dotpulse", ".is-target", ".chapter-nav-bottom"},
-			notWant: []string{".testament-title", ".search-form", ".recent-page"},
+			want:    []string{".verse .vt", ".is-target", ".chapter-nav-bottom", ".ai-actions", ".ai-btn"},
+			notWant: []string{".testament-title", ".search-form", ".recent-page", ".ai-panel{", ".ai-content .ai-refs", "@keyframes dotpulse"},
 		},
 		"search.html": {
 			data: render.SearchPage{Site: site, Title: "搜索", Canonical: site.URL + "/search", Query: "玛窦", Books: []render.SearchBookHit{{ID: 1, Slug: "matthew", Name: "玛窦福音"}},
@@ -222,5 +223,28 @@ func TestEarlyDeferScriptInHead(t *testing.T) {
 				t.Error("chapter.html: ai.js should be lazy-loaded, not eager")
 			}
 		}
+	}
+}
+
+func TestAIPanelCSSIsLazyInAIJS(t *testing.T) {
+	appCSS, err := web.FS.ReadFile("static/app.css")
+	if err != nil {
+		t.Fatalf("read app.css: %v", err)
+	}
+	aiJS, err := web.FS.ReadFile("static/ai.js")
+	if err != nil {
+		t.Fatalf("read ai.js: %v", err)
+	}
+	if strings.Contains(string(appCSS), ".ai-panel{") {
+		t.Error("app.css still contains .ai-panel rules")
+	}
+	if strings.Contains(string(appCSS), ".ai-content .ai-refs{") {
+		t.Error("app.css still contains .ai-content .ai-refs rules")
+	}
+	if !strings.Contains(string(appCSS), ".ai-actions{") {
+		t.Error("app.css lost visible AI action button styles")
+	}
+	if !strings.Contains(string(aiJS), ".ai-panel{") || !strings.Contains(string(aiJS), "injectAICSS") {
+		t.Error("ai.js does not embed/inject AI panel CSS")
 	}
 }
