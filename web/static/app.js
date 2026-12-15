@@ -10,6 +10,14 @@
   var PROGRESS_MAX_AGE = 30 * 24 * 60 * 60 * 1000;
   var PATH_RE = /^\/book\/[^/?#\s]+\/\d+\/?$/;
 
+  function prefersReducedMotion() {
+    try {
+      return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    } catch (e) {
+      return false;
+    }
+  }
+
   function toArray(list) {
     return Array.prototype.slice.call(list || []);
   }
@@ -154,8 +162,27 @@
 
     if (!panel || !toggle) return;
 
+    var closeTimer = null;
     function setOpen(open) {
-      panel.hidden = !open;
+      if (closeTimer) {
+        clearTimeout(closeTimer);
+        closeTimer = null;
+      }
+      if (open) {
+        panel.hidden = false;
+        if (window.requestAnimationFrame) {
+          window.requestAnimationFrame(function () { if (!panel.hidden && !closeTimer) panel.classList.add('is-open'); });
+        } else {
+          panel.classList.add('is-open');
+        }
+      } else {
+        panel.classList.remove('is-open');
+        var delay = prefersReducedMotion() ? 0 : 160;
+        closeTimer = setTimeout(function () {
+          panel.hidden = true;
+          closeTimer = null;
+        }, delay);
+      }
       toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
     }
 
@@ -206,6 +233,9 @@
     var verses = toArray(document.querySelectorAll('.verse[data-line]'));
     if (!verses.length) return;
 
+    if ('scrollRestoration' in history) {
+      try { history.scrollRestoration = 'manual'; } catch (e0) {}
+    }
     var bookSlug = root.getAttribute('data-book-slug') || '';
     var bookName = root.getAttribute('data-book-name') || '';
     var chapter = toPositiveInt(root.getAttribute('data-chapter'));
@@ -269,7 +299,8 @@
         }
       }
     }
-    if (targetEl) {
+    function restorePosition() {
+      if (!targetEl) return;
       if (restoreOffset === null) {
         try {
           targetEl.scrollIntoView({ block: 'center' });
@@ -280,6 +311,13 @@
         var delta = targetEl.getBoundingClientRect().top - readingLinePx() - restoreOffset;
         try { window.scrollTo(0, Math.max(0, window.scrollY + delta)); } catch (e3) {}
       }
+    }
+    if (targetEl) {
+      restorePosition();
+      if (window.requestAnimationFrame) {
+        window.requestAnimationFrame(function () { window.requestAnimationFrame(restorePosition); });
+      }
+      window.addEventListener('load', restorePosition, { once: true });
     }
 
     // Save initial position after 500ms.
@@ -419,15 +457,13 @@
     if (!btn) return;
     function update() {
       var y = window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0;
-      btn.hidden = y < 320;
+      var show = y >= 320;
+      btn.classList.toggle('is-visible', show);
+      btn.setAttribute('aria-hidden', show ? 'false' : 'true');
     }
     function goTop() {
-      var reduce = false;
       try {
-        reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-      } catch (e) {}
-      try {
-        window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
+        window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
       } catch (e) {
         window.scrollTo(0, 0);
       }

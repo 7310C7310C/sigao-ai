@@ -198,6 +198,8 @@ func collectPageClasses(html []byte, templateName string) map[string]struct{} {
 	}
 	// Settings active state and other classes toggled by app.js/ai.js after load.
 	classes["is-active"] = struct{}{}
+	classes["is-open"] = struct{}{}
+	classes["is-visible"] = struct{}{}
 	for _, c := range dynamicPageClasses[templateName] {
 		classes[c] = struct{}{}
 	}
