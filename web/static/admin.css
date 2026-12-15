@@ -1,4 +1,4 @@
-:root{--paper:#f6f2e9;--paper-soft:#ece6d9;--card:#fffdf8;--ink:#26231e;--ink-soft:#514b41;--muted:#7a7264;--line:#d9cfbd;--line-soft:#e8e1d3;--accent:#35578f;--accent-strong:#2a4673;--accent-soft:#e6ecf6;--danger:#a83a30;--danger-soft:#fbeae7;--ok:#2e6845;--ok-soft:#e6f1e9;--warn:#8a6418;--warn-soft:#fbf2dc;--sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;--serif:"Songti SC","Noto Serif CJK SC",serif;--mono:ui-monospace,Menlo,Consolas,monospace}
+:root{--paper:#f8f2ea;--paper-soft:#f0e4dc;--card:#fffaf5;--ink:#2a2220;--ink-soft:#554741;--muted:#7d6d65;--line:#dccdbf;--line-soft:#ece0d6;--accent:#7c1f2d;--accent-strong:#5e1420;--accent-soft:#f4e3e5;--danger:#a83a30;--danger-soft:#fbeae7;--ok:#2e6845;--ok-soft:#e6f1e9;--warn:#8a6418;--warn-soft:#fbf2dc;--sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;--serif:"Songti SC","Noto Serif CJK SC",serif;--mono:ui-monospace,Menlo,Consolas,monospace}
 html{font-size:16px}
 *,*::before,*::after{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -43,7 +43,7 @@ code{font-family:var(--mono);font-size:.84em}
 .form-field{margin:0 0 1rem}
 .form-field label{display:block;margin:0 0 .3rem;font-size:.84rem;font-weight:600}
 .form-field :is(input[type="text"],input[type="password"],input[type="file"],textarea,select),.filter-form select{width:100%;padding:.5rem .65rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;font-size:.9rem}
-.form-field :is(input,textarea,select):focus,.filter-form select:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(53,87,143,.26);outline:none}
+.form-field :is(input,textarea,select):focus,.filter-form select:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(124,31,45,.26);outline:none}
 .form-field .mono-input{font-family:var(--mono);font-size:.82rem;line-height:1.65;min-height:380px;resize:vertical}
 .help-text{margin:.3rem 0 0;color:var(--muted);font-size:.8rem}
 .form-actions,.head-actions,.cell-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.45rem}

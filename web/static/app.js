@@ -144,7 +144,7 @@
         btn.setAttribute('aria-pressed', active ? 'true' : 'false');
       });
       var meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.setAttribute('content', theme === 'dark' ? '#15171b' : '#f7f3ea');
+      if (meta) meta.setAttribute('content', theme === 'dark' ? '#171315' : '#f8f2ea');
     }
 
     applyFont(readFont());
