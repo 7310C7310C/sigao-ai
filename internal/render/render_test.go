@@ -256,3 +256,31 @@ func TestAIPanelCSSIsLazyInAIJS(t *testing.T) {
 		t.Error("ai.js does not embed/inject AI panel CSS")
 	}
 }
+
+func TestPublicPagesHaveNoFooter(t *testing.T) {
+	r, err := render.New()
+	if err != nil {
+		t.Fatalf("render.New: %v", err)
+	}
+	site := r.Site(&config.Config{SiteURL: "https://sigao.app"})
+	pages := map[string]any{
+		"home.html":     render.HomePage{Site: site, Title: "首页"},
+		"book.html":     render.BookPage{Site: site, Title: "书", Book: &model.Book{ID: 1, Slug: "genesis", Name: "创世纪"}},
+		"chapter.html":  render.ChapterPage{Site: site, Title: "章", Book: &model.Book{ID: 1, Slug: "genesis", Name: "创世纪"}, Chapter: 1},
+		"search.html":   render.SearchPage{Site: site, Title: "搜索", Page: 1, PerPage: 50},
+		"recent.html":   render.RecentPage{Site: site, Title: "最近阅读"},
+		"notfound.html": render.NotFoundPage{Site: site, Title: "404"},
+		"error.html":    render.ErrorPage{Site: site, Title: "500"},
+	}
+	for name, data := range pages {
+		html, err := r.RenderBytes(name, data)
+		if err != nil {
+			t.Fatalf("render %s: %v", name, err)
+		}
+		for _, unwanted := range []string{"<footer", "site-footer", "footer-inner", "footer-note"} {
+			if strings.Contains(string(html), unwanted) {
+				t.Errorf("%s: footer markup remains (%q)", name, unwanted)
+			}
+		}
+	}
+}

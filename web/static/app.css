@@ -33,10 +33,6 @@ a:hover{color:var(--accent-text);}
 .segmented button{flex:1;min-height:44px;padding:.25rem .4rem;border:1px solid var(--line);border-radius:9px;background:var(--paper);color:var(--ink);font:inherit;font-size:.84rem;cursor:pointer;}
 .segmented button:hover{border-color:var(--accent-text);color:var(--accent-text);}
 .segmented button.is-active{background:var(--accent);border-color:var(--accent);color:var(--accent-contrast);font-weight:700;}
-.site-footer{border-top:1px solid var(--line-soft);background:var(--paper-soft);margin-top:2.5rem;}
-.footer-inner{max-width:64rem;margin:0 auto;padding:1.5rem .95rem 2rem;text-align:center;color:var(--muted);font-size:.8rem;line-height:1.7;}
-.footer-brand{margin:0 0 .25rem;font-family:var(--serif);font-size:1rem;font-weight:700;color:var(--ink);}
-.footer-note{margin:.25rem 0;}
 .container{width:100%;max-width:64rem;margin:0 auto;padding:1.1rem .95rem 2.5rem;}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;min-height:44px;padding:.5rem 1rem;border:1px solid transparent;border-radius:10px;font:inherit;font-size:.9rem;font-weight:600;line-height:1.2;text-decoration:none;cursor:pointer;transition:background-color .15s ease,border-color .15s ease,color .15s ease;}
 .btn-primary{background:var(--accent);color:var(--accent-contrast);}
@@ -164,7 +160,7 @@ ul.recent-list{list-style:none;padding:0;display:flex;flex-direction:column;gap:
 
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important;scroll-behavior:auto !important;}
 }
-@media print{.site-header,.site-footer,.skip-link,.settings-panel,.chapter-nav,.ai-actions,.ai-panel,.breadcrumb,.chapter-back,.noscript-note{display:none !important;}
+@media print{.site-header,.skip-link,.settings-panel,.chapter-nav,.ai-actions,.ai-panel,.breadcrumb,.chapter-back,.noscript-note{display:none !important;}
 body{background:#fff;color:#000;display:block;}
 .container{max-width:none;padding:0;}
 .chapter-page{max-width:none;}

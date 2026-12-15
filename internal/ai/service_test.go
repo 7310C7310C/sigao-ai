@@ -1447,3 +1447,44 @@ func TestServiceCacheHitRerendersLegacyHTML(t *testing.T) {
 		t.Errorf("upstream calls = %d, want 1", got)
 	}
 }
+
+func TestServiceSendsDefaultSystemPrompt(t *testing.T) {
+	st, bookID := setupTestStore(t)
+	reqCh := make(chan map[string]any, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("decode request: %v", err)
+		}
+		reqCh <- body
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"总结内容"}}],"usage":{"total_tokens":5}}`)
+	}))
+	defer srv.Close()
+	svc := NewService(testConfig(srv.URL, false), st)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, err := svc.Generate(ctx, bookID, 1, "summary", "zh", false, nil); err != nil {
+		t.Fatalf("generate: %v", err)
+	}
+	body := <-reqCh
+	raw, ok := body["messages"].([]any)
+	if !ok || len(raw) != 2 {
+		t.Fatalf("messages = %#v, want system + user", body["messages"])
+	}
+	msg := func(v any) (role, content string) {
+		m, _ := v.(map[string]any)
+		return fmt.Sprint(m["role"]), fmt.Sprint(m["content"])
+	}
+	sysRole, sysContent := msg(raw[0])
+	userRole, userContent := msg(raw[1])
+	if sysRole != "system" || !strings.Contains(sysContent, "你是一位精通天主教教理和思高圣经") || !strings.Contains(sysContent, "不以表格形式展示内容") {
+		t.Errorf("system message missing shared default: role=%q content=%q", sysRole, sysContent)
+	}
+	if userRole != "user" || !strings.Contains(userContent, "三百字以下总结以下经文") {
+		t.Errorf("user message missing task: role=%q content=%q", userRole, userContent)
+	}
+	if strings.Contains(userContent, "你是一位精通天主教教理") || strings.Contains(userContent, "不以表格形式展示内容") {
+		t.Errorf("user message still duplicates shared persona/rules: %q", userContent)
+	}
+}

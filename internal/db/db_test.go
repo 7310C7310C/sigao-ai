@@ -1,0 +1,105 @@
+package db
+
+import (
+	"context"
+	"database/sql"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func openTestDB(t *testing.T) *sql.DB {
+	t.Helper()
+	db, err := Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if err := Migrate(context.Background(), db); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	return db
+}
+
+func TestSeedPromptsSplitSystemAndFunctions(t *testing.T) {
+	sqlDB := openTestDB(t)
+	seeds, err := parseSeedPrompts()
+	if err != nil {
+		t.Fatalf("parse seeds: %v", err)
+	}
+	desired := map[string]string{}
+	for _, p := range seeds {
+		desired[p.PromptKey] = normalizePromptText(p.PromptTemplate)
+	}
+	var active int
+	var system string
+	if err := sqlDB.QueryRow(`SELECT is_active, prompt_template FROM ai_prompts WHERE prompt_key = 'system_default_zh'`).Scan(&active, &system); err != nil {
+		t.Fatalf("query system prompt: %v", err)
+	}
+	if active != 1 {
+		t.Errorf("system prompt active = %d, want 1", active)
+	}
+	if normalizePromptText(system) != desired["system_default_zh"] {
+		t.Errorf("system prompt template mismatch")
+	}
+	shared := desired["system_default_zh"]
+	for _, key := range []string{"summary_zh", "history_zh", "saints_zh", "prayer_zh"} {
+		var template string
+		if err := sqlDB.QueryRow(`SELECT prompt_template FROM ai_prompts WHERE prompt_key = ?`, key).Scan(&template); err != nil {
+			t.Fatalf("query %s: %v", key, err)
+		}
+		norm := normalizePromptText(template)
+		if strings.Contains(norm, shared) || strings.Contains(norm, "你是一位精通天主教教理") {
+			t.Errorf("%s still contains shared persona: %q", key, norm)
+		}
+		if norm != desired[key] {
+			t.Errorf("%s template = %q, want %q", key, norm, desired[key])
+		}
+	}
+}
+
+func TestMigrateLegacyPromptDuplication(t *testing.T) {
+	sqlDB := openTestDB(t)
+	seeds, err := parseSeedPrompts()
+	if err != nil {
+		t.Fatalf("parse seeds: %v", err)
+	}
+	desired := map[string]string{}
+	for _, p := range seeds {
+		desired[p.PromptKey] = normalizePromptText(p.PromptTemplate)
+	}
+	shared := desired["system_default_zh"]
+	if _, err := sqlDB.Exec(`UPDATE ai_prompts SET prompt_template = ?, is_active = 0 WHERE prompt_key = 'system_default_zh'`, legacySystemPrompt); err != nil {
+		t.Fatalf("make legacy system prompt: %v", err)
+	}
+	for _, key := range []string{"summary_zh", "history_zh", "saints_zh", "prayer_zh"} {
+		legacy := shared + "\n\n" + desired[key]
+		if _, err := sqlDB.Exec(`UPDATE ai_prompts SET prompt_template = ? WHERE prompt_key = ?`, legacy, key); err != nil {
+			t.Fatalf("make legacy %s: %v", key, err)
+		}
+	}
+	if err := Migrate(context.Background(), sqlDB); err != nil {
+		t.Fatalf("migrate legacy: %v", err)
+	}
+	var active int
+	var system string
+	if err := sqlDB.QueryRow(`SELECT is_active, prompt_template FROM ai_prompts WHERE prompt_key = 'system_default_zh'`).Scan(&active, &system); err != nil {
+		t.Fatalf("query system: %v", err)
+	}
+	if active != 1 || normalizePromptText(system) != shared {
+		t.Errorf("system not migrated: active=%d template=%q", active, system)
+	}
+	for _, key := range []string{"summary_zh", "history_zh", "saints_zh", "prayer_zh"} {
+		var template string
+		if err := sqlDB.QueryRow(`SELECT prompt_template FROM ai_prompts WHERE prompt_key = ?`, key).Scan(&template); err != nil {
+			t.Fatalf("query %s: %v", key, err)
+		}
+		if normalizePromptText(template) != desired[key] {
+			t.Errorf("%s not split: %q", key, template)
+		}
+	}
+	// Idempotent: a second pass must not alter the cleaned templates.
+	if err := Migrate(context.Background(), sqlDB); err != nil {
+		t.Fatalf("second migrate: %v", err)
+	}
+}

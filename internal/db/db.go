@@ -5,11 +5,9 @@ import (
 	"context"
 	"database/sql"
 	_ "embed"
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 
 	_ "modernc.org/sqlite"
 )
@@ -45,7 +43,10 @@ func Migrate(ctx context.Context, sqlDB *sql.DB) error {
 			return fmt.Errorf("migrate: %w\nstatement: %s", err, stmt)
 		}
 	}
-	return seedPrompts(ctx, sqlDB)
+	if err := seedPrompts(ctx, sqlDB); err != nil {
+		return err
+	}
+	return migratePromptDefaults(ctx, sqlDB)
 }
 
 func seedPrompts(ctx context.Context, sqlDB *sql.DB) error {
@@ -56,39 +57,21 @@ func seedPrompts(ctx context.Context, sqlDB *sql.DB) error {
 	if n > 0 {
 		return nil
 	}
+	prompts, err := parseSeedPrompts()
+	if err != nil {
+		return err
+	}
 	tx, err := sqlDB.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 
-	for _, line := range strings.Split(seedPromptsJSONL, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		var p struct {
-			ID             int64   `json:"id"`
-			PromptKey      string  `json:"prompt_key"`
-			PromptName     string  `json:"prompt_name"`
-			PromptType     string  `json:"prompt_type"`
-			PromptTemplate string  `json:"prompt_template"`
-			FunctionType   *string `json:"function_type"`
-			Lang           string  `json:"lang"`
-			IsActive       int     `json:"is_active"`
-			OrderIndex     int     `json:"order_index"`
-		}
-		if err := json.Unmarshal([]byte(line), &p); err != nil {
-			return fmt.Errorf("parse seed prompt: %w", err)
-		}
-		fn := ""
-		if p.FunctionType != nil {
-			fn = *p.FunctionType
-		}
+	for _, p := range prompts {
 		_, err := tx.ExecContext(ctx, `INSERT INTO ai_prompts
 			(prompt_key, prompt_name, prompt_type, prompt_template, function_type, lang, is_active, order_index, created_at, updated_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`,
-			p.PromptKey, p.PromptName, p.PromptType, p.PromptTemplate, fn, p.Lang, p.IsActive, p.OrderIndex)
+			p.PromptKey, p.PromptName, p.PromptType, p.PromptTemplate, p.functionType(), p.Lang, p.IsActive, p.OrderIndex)
 		if err != nil {
 			return fmt.Errorf("insert seed prompt %s: %w", p.PromptKey, err)
 		}
