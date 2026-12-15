@@ -77,3 +77,150 @@ func TestSiteInlineCriticalAssets(t *testing.T) {
 		t.Error("AssetAIJS empty")
 	}
 }
+
+func TestCSSSubsetPerTemplate(t *testing.T) {
+	r, err := render.New()
+	if err != nil {
+		t.Fatalf("render.New: %v", err)
+	}
+	site := r.Site(&config.Config{SiteURL: "https://sigao.app"})
+	fullCSS := string(site.InlineCSS)
+	book := &model.Book{ID: 1, Slug: "matthew", Name: "玛窦福音", Testament: "新约", Category: "福音", OrderIndex: 47, ChapterCount: 28}
+	pages := map[string]struct {
+		data    any
+		want    []string
+		notWant []string
+	}{
+		"home.html": {
+			data:    render.HomePage{Site: site, Title: "首页", Canonical: site.URL + "/", Testaments: []render.TestamentGroup{{Name: "旧约", Groups: []render.BookGroup{{Category: "福音", Books: []model.Book{*book}}}}}},
+			want:    []string{".testament-title", ".book-card", ".hero h1"},
+			notWant: []string{".chapter-page", ".ai-panel{", ".search-form"},
+		},
+		"book.html": {
+			data:    render.BookPage{Site: site, Title: "书", Canonical: site.URL + "/book/matthew/", Book: book, Chapters: []render.ChapterLink{{Number: 1, URL: "/book/matthew/1/"}}},
+			want:    []string{".chapter-grid", ".meta-row", ".chip-neutral"},
+			notWant: []string{".verse .vt", ".testament-title", ".search-form"},
+		},
+		"chapter.html": {
+			data: render.ChapterPage{Site: site, Title: "章", Canonical: site.URL + "/book/matthew/1/", Book: book, Chapter: 1,
+				Verses:      []model.Verse{{ID: 1, LineIndex: 1, VerseRef: "1", Type: "verse", Text: "亚巴郎之子"}, {ID: 2, LineIndex: 2, Type: "note", Text: "注释"}},
+				AIFunctions: []render.AIFunction{{Key: "summary", Name: "经文总结"}}},
+			want:    []string{".verse .vt", ".ai-content .ai-refs", "@keyframes dotpulse", ".is-target", ".chapter-nav-bottom"},
+			notWant: []string{".testament-title", ".search-form", ".recent-page"},
+		},
+		"search.html": {
+			data: render.SearchPage{Site: site, Title: "搜索", Canonical: site.URL + "/search", Query: "玛窦", Books: []render.SearchBookHit{{ID: 1, Slug: "matthew", Name: "玛窦福音"}},
+				Verses: []render.SearchVerseHit{{BookID: 1, BookSlug: "matthew", BookName: "玛窦福音", Chapter: 1, VerseRef: "1", LineIndex: 1, Parts: []render.HighlightPart{{Text: "玛窦", Match: true}}}},
+				Total:  1, Page: 1, PerPage: 50, TotalPages: 1, HasResults: true},
+			want:    []string{".search-form", ".book-hit-link", ".verse-hits"},
+			notWant: []string{".testament-title", ".verse .vt", ".empty-state"},
+		},
+		"search.html#empty": {
+			data:    render.SearchPage{Site: site, Title: "搜索", Canonical: site.URL + "/search", Query: "", Page: 1, PerPage: 50},
+			want:    []string{".search-form", ".empty-state", ".empty-title"},
+			notWant: []string{".testament-title", ".book-hits", ".verse-hits"},
+		},
+		"recent.html": {
+			data:    render.RecentPage{Site: site, Title: "最近阅读"},
+			want:    []string{".recent-page", ".recent-item", ".recent-title"},
+			notWant: []string{".testament-title", ".verse .vt"},
+		},
+		"notfound.html": {
+			data:    render.NotFoundPage{Site: site, Title: "404", Message: "不存在"},
+			want:    []string{".message-page", ".message-code"},
+			notWant: []string{".testament-title", ".ai-panel{", ".recent-page"},
+		},
+	}
+	for name, tc := range pages {
+		tmplName := name
+		if i := strings.IndexByte(tmplName, '#'); i >= 0 {
+			tmplName = tmplName[:i]
+		}
+		out, err := r.RenderBytes(tmplName, tc.data)
+		if err != nil {
+			t.Fatalf("render %s: %v", name, err)
+		}
+		html := string(out)
+		if strings.Contains(html, "/*__SIGAO_INLINE_CSS__*/") {
+			t.Errorf("%s: CSS marker was not substituted", name)
+		}
+		start := strings.Index(html, "<style>")
+		end := strings.Index(html, "</style>")
+		if start < 0 || end < start {
+			t.Errorf("%s: missing inline style block", name)
+			continue
+		}
+		css := html[start+len("<style>") : end]
+		if len(css) == 0 || len(css) >= len(fullCSS) {
+			t.Errorf("%s: CSS subset size %d not smaller than full %d", name, len(css), len(fullCSS))
+		}
+		for _, want := range tc.want {
+			if !strings.Contains(css, want) {
+				t.Errorf("%s: CSS subset missing %q", name, want)
+			}
+		}
+		for _, notWant := range tc.notWant {
+			if strings.Contains(css, notWant) {
+				t.Errorf("%s: CSS subset unexpectedly contains %q", name, notWant)
+			}
+		}
+	}
+	// Admin templates do not use app.css and must not leak the inline CSS marker.
+	base := render.AdminBase{Site: site, AdminUser: "admin", CSRF: "tok", LoggedIn: true}
+	out, err := r.RenderBytes("admin_login.html", render.AdminLoginPage{Site: site, Title: "登录", CSRF: "tok"})
+	if err != nil {
+		t.Fatalf("render admin_login: %v", err)
+	}
+	if strings.Contains(string(out), "/*__SIGAO_INLINE_CSS__*/") {
+		t.Error("admin template emitted CSS marker")
+	}
+	if !strings.Contains(strings.ToLower(string(out)), "<html") {
+		t.Error("admin template missing html")
+	}
+	_ = base
+}
+
+func TestEarlyDeferScriptInHead(t *testing.T) {
+	r, err := render.New()
+	if err != nil {
+		t.Fatalf("render.New: %v", err)
+	}
+	site := r.Site(&config.Config{SiteURL: "https://sigao.app"})
+	book := &model.Book{ID: 1, Slug: "matthew", Name: "玛窦福音", Testament: "新约", Category: "福音", OrderIndex: 47, ChapterCount: 28}
+	pages := map[string]any{
+		"home.html":     render.HomePage{Site: site, Title: "首页", Canonical: site.URL + "/"},
+		"book.html":     render.BookPage{Site: site, Title: "书", Canonical: site.URL + "/book/matthew/", Book: book},
+		"chapter.html":  render.ChapterPage{Site: site, Title: "章", Canonical: site.URL + "/book/matthew/1/", Book: book, Chapter: 1},
+		"search.html":   render.SearchPage{Site: site, Title: "搜索", Canonical: site.URL + "/search", Page: 1, PerPage: 50},
+		"recent.html":   render.RecentPage{Site: site, Title: "最近阅读"},
+		"notfound.html": render.NotFoundPage{Site: site, Title: "404", Message: "不存在"},
+		"error.html":    render.ErrorPage{Site: site, Title: "500", Message: "错误"},
+	}
+	for name, data := range pages {
+		out, err := r.RenderBytes(name, data)
+		if err != nil {
+			t.Fatalf("render %s: %v", name, err)
+		}
+		html := string(out)
+		script := `<script src="` + site.AssetJS + `" defer></script>`
+		if n := strings.Count(html, script); n != 1 {
+			t.Errorf("%s: expected exactly 1 app.js defer script, got %d", name, n)
+		}
+		if strings.Count(html, `<script src="`+site.AssetJS) != 1 {
+			t.Errorf("%s: duplicate app.js script tags", name)
+		}
+		headEnd := strings.Index(html, "</head>")
+		scriptPos := strings.Index(html, script)
+		if headEnd < 0 || scriptPos < 0 || scriptPos > headEnd {
+			t.Errorf("%s: app.js script not in head (pos=%d headEnd=%d)", name, scriptPos, headEnd)
+		}
+		if name == "chapter.html" {
+			if !strings.Contains(html, `data-ai-script="`+site.AssetAIJS+`"`) {
+				t.Error("chapter.html: missing data-ai-script")
+			}
+			if strings.Contains(html, `<script src="`+site.AssetAIJS) {
+				t.Error("chapter.html: ai.js should be lazy-loaded, not eager")
+			}
+		}
+	}
+}

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"html/template"
 	"io/fs"
+	"reflect"
 
 	"github.com/7310C7310C/sigao-ai/internal/config"
 	"github.com/7310C7310C/sigao-ai/web"
@@ -19,7 +20,7 @@ type Renderer struct {
 	templates  *template.Template
 	hashes     map[string]string
 	version    string
-	inlineCSS  template.CSS
+	css        *cssAsset
 	bootInline template.JS
 	bootHash   string
 	csp        string
@@ -58,7 +59,7 @@ func New() (*Renderer, error) {
 		templates:  tmpl,
 		hashes:     hashes,
 		version:    version,
-		inlineCSS:  template.CSS(cssBytes),
+		css:        newCSSAsset(cssBytes),
 		bootInline: template.JS(bootBytes),
 		bootHash:   bootHash,
 		csp:        csp,
@@ -83,25 +84,89 @@ func (r *Renderer) Site(cfg *config.Config) Site {
 		AdminCSS:     "/assets/admin.css?v=" + r.hashes["admin.css"],
 		AdminJS:      "/assets/admin.js?v=" + r.hashes["admin.js"],
 		AssetVersion: v,
-		InlineCSS:    r.inlineCSS,
+		InlineCSS:    r.css.full,
 		BootInline:   r.bootInline,
 		BootHash:     r.bootHash,
 		CSP:          r.csp,
 	}
 }
 
+// withCSSMarker returns a shallow copy of data whose Site.InlineCSS is the
+// marker placeholder replaced per rendered page by subsetCSS. It leaves admin
+// data untouched when the template does not emit the marker.
+func withCSSMarker(data any) (any, bool) {
+	v := reflect.ValueOf(data)
+	if !v.IsValid() {
+		return data, false
+	}
+	var root reflect.Value
+	ptrResult := false
+	switch v.Kind() {
+	case reflect.Struct:
+		copyVal := reflect.New(v.Type()).Elem()
+		copyVal.Set(v)
+		root = copyVal
+	case reflect.Ptr:
+		if v.IsNil() || v.Elem().Kind() != reflect.Struct {
+			return data, false
+		}
+		copyPtr := reflect.New(v.Elem().Type())
+		copyPtr.Elem().Set(v.Elem())
+		root = copyPtr.Elem()
+		ptrResult = true
+	default:
+		return data, false
+	}
+	site := root.FieldByName("Site")
+	if !site.IsValid() || site.Kind() != reflect.Struct {
+		return data, false
+	}
+	inline := site.FieldByName("InlineCSS")
+	if !inline.IsValid() || !inline.CanSet() {
+		return data, false
+	}
+	markerVal := reflect.ValueOf(template.CSS(cssMarker))
+	if !markerVal.Type().AssignableTo(inline.Type()) {
+		return data, false
+	}
+	inline.Set(markerVal)
+	if ptrResult {
+		return root.Addr().Interface(), true
+	}
+	return root.Interface(), true
+}
+
+func (r *Renderer) renderBytes(name string, data any) ([]byte, error) {
+	prepared, hasMarker := withCSSMarker(data)
+	var buf bytes.Buffer
+	if err := r.templates.ExecuteTemplate(&buf, name, prepared); err != nil {
+		return nil, fmt.Errorf("render %s: %w", name, err)
+	}
+	if !hasMarker {
+		return buf.Bytes(), nil
+	}
+	html := buf.Bytes()
+	needle := []byte("<style>" + cssMarker + "</style>")
+	if !bytes.Contains(html, needle) {
+		return html, nil
+	}
+	css := r.css.subsetCSS(name, html)
+	return bytes.Replace(html, needle, []byte("<style>"+css+"</style>"), 1), nil
+}
+
 // Render writes the named template to w.
 func (r *Renderer) Render(w interface{ Write([]byte) (int, error) }, name string, data any) error {
-	return r.templates.ExecuteTemplate(w, name, data)
+	out, err := r.renderBytes(name, data)
+	if err != nil {
+		return err
+	}
+	_, err = w.Write(out)
+	return err
 }
 
 // RenderBytes renders a template into a byte slice.
 func (r *Renderer) RenderBytes(name string, data any) ([]byte, error) {
-	var buf bytes.Buffer
-	if err := r.templates.ExecuteTemplate(&buf, name, data); err != nil {
-		return nil, fmt.Errorf("render %s: %w", name, err)
-	}
-	return buf.Bytes(), nil
+	return r.renderBytes(name, data)
 }
 
 // StaticFiles returns all embedded static files keyed by base name.
