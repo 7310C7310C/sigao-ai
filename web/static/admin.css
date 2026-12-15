@@ -119,3 +119,5 @@ code{font-family:var(--mono);font-size:.84em}
 .btn-sm{min-height:36px}
 .filter-form select{flex:1;min-width:0}
 }
+
+.admin-brand-mark svg{width:19px;height:19px;display:block;}

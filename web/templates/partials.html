@@ -15,7 +15,7 @@
 <header class="site-header">
   <div class="header-inner">
     <a class="brand" href="/" aria-label="{{.Site.Title}} 首页">
-      <span class="brand-mark" aria-hidden="true">思</span>
+      <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 6.5v19"/><path d="M11.5 11h9"/><path d="M6.5 22.5c3.1-1.3 6.3-1.3 9.5 0 3.2-1.3 6.4-1.3 9.5 0V10.5c-3.1-1.3-6.3-1.3-9.5 0-3.2-1.3-6.4-1.3-9.5 0z"/></svg></span>
       <span class="brand-text">{{.Site.Title}}</span>
     </a>
     <form class="header-search" action="/search" method="get" role="search">
@@ -23,7 +23,7 @@
       <input id="site-q" type="search" name="q" placeholder="搜索书卷或经文…" autocomplete="off" enterkeyhint="search">
       <button type="submit" class="search-submit" aria-label="搜索">搜索</button>
     </form>
-    <button type="button" id="settings-toggle" class="settings-toggle" aria-label="阅读设置" aria-expanded="false" aria-controls="settings-panel"><span aria-hidden="true">Aa</span></button>
+    <button type="button" id="settings-toggle" class="settings-toggle" aria-label="阅读设置" aria-expanded="false" aria-controls="settings-panel"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
     <div id="settings-panel" class="settings-panel" hidden>
       <div class="setting-group">
         <p class="setting-label">字号</p>
@@ -40,7 +40,6 @@
           <button type="button" data-action="theme" data-theme="dark" aria-pressed="false">夜间</button>
         </div>
       </div>
-      <a class="settings-link" href="/recent/">最近阅读 →</a>
     </div>
   </div>
 </header>
@@ -51,8 +50,6 @@
   <div class="footer-inner">
     <p class="footer-brand">{{.Site.Title}}</p>
     <p class="footer-note">天主教思高圣经在线阅读 · 经文与 AI 内容仅供参考，请以教会训导与圣经原文为准。</p>
-    <p class="footer-links"><a href="/">首页</a><span aria-hidden="true">·</span><a href="/search">搜索</a><span aria-hidden="true">·</span><a href="/recent/">最近阅读</a></p>
-    <p class="footer-fine">阅读记录与设置仅保存在当前浏览器。</p>
   </div>
 </footer>
 {{end}}
@@ -72,7 +69,7 @@
 <header class="admin-topbar">
   <div class="admin-topbar-inner">
     <a class="admin-brand" href="/admin/">
-      <span class="admin-brand-mark" aria-hidden="true">思</span>
+      <span class="admin-brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 6.5v19"/><path d="M11.5 11h9"/><path d="M6.5 22.5c3.1-1.3 6.3-1.3 9.5 0 3.2-1.3 6.4-1.3 9.5 0V10.5c-3.1-1.3-6.3-1.3-9.5 0-3.2-1.3-6.4-1.3-9.5 0z"/></svg></span>
       <span>管理后台</span>
     </a>
     <nav class="admin-nav" aria-label="后台导航">
