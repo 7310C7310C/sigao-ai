@@ -24,7 +24,7 @@ code=$(curl -sS --compressed -o /tmp/sigao_chapter.html -w '%{http_code}' --max-
 [ "$code" = "200" ] && grep -q '亚巴郎之子' /tmp/sigao_chapter.html && grep -q 'id="v-1"' /tmp/sigao_chapter.html && ok "chapter page" || bad "chapter page ($code)"
 
 code=$(curl -sS -o /tmp/sigao_search.html -w '%{http_code}' --max-time 10 --get --data-urlencode 'q=玛窦' "$BASE/search" || true)
-[ "$code" = "200" ] && grep -q '玛窦' /tmp/sigao_search.html && ok "search" || bad "search ($code)"
+[ "$code" = "200" ] && grep -q '玛窦福音' /tmp/sigao_search.html && ok "search" || bad "search ($code)"
 
 code=$(curl -sS -o /tmp/sigao_search_xss.html -w '%{http_code}' --max-time 10 --get --data-urlencode 'q=<script>alert(1)</script>' "$BASE/search" || true)
 if [ "$code" = "200" ] && ! grep -q '<script>alert(1)</script>' /tmp/sigao_search_xss.html; then ok "search XSS escaped"; else bad "search XSS escaped"; fi

@@ -47,8 +47,16 @@ func (b *Builder) Build(ctx context.Context) (BuildResult, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
-	if err := os.MkdirAll(filepath.Join(b.cfg.StaticRoot, "releases"), 0o755); err != nil {
+	releasesRoot := filepath.Join(b.cfg.StaticRoot, "releases")
+	if err := os.MkdirAll(releasesRoot, 0o755); err != nil {
 		return BuildResult{}, fmt.Errorf("mkdir releases: %w", err)
+	}
+	// MkdirAll is still subject to the process umask (systemd uses 0027).
+	// nginx/workers must be able to traverse these parents, so force modes.
+	for _, dir := range []string{b.cfg.StaticRoot, releasesRoot} {
+		if err := os.Chmod(dir, 0o755); err != nil {
+			return BuildResult{}, fmt.Errorf("chmod static parent %s: %w", dir, err)
+		}
 	}
 	lock, err := os.OpenFile(filepath.Join(b.cfg.StaticRoot, ".build.lock"), os.O_CREATE|os.O_RDWR, 0o644)
 	if err != nil {

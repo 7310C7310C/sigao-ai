@@ -21,7 +21,8 @@ make build   # -ldflags 注入 BuildCommit/BuildTree，可用 ./bin/sigao versio
 
 ```bash
 useradd --system --home-dir /opt/sigao --no-create-home --shell /usr/sbin/nologin sigao || true
-mkdir -p /opt/sigao/{bin,data,backups} /var/www/sigao/releases
+install -d -m 0755 /opt/sigao /opt/sigao/bin /var/www/sigao /var/www/sigao/releases
+install -d -m 0750 -o sigao -g sigao /opt/sigao/data /opt/sigao/backups
 # 二进制 root 拥有（服务用户不可改），数据/备份/静态归 sigao
 install -o root -g root -m 0755 bin/sigao /opt/sigao/bin/sigao
 chown -R sigao:sigao /opt/sigao/data /opt/sigao/backups /var/www/sigao

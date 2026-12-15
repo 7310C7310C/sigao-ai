@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/7310C7310C/sigao-ai/internal/config"
@@ -124,6 +125,9 @@ func assertCurrentPointsToRelease(t *testing.T, staticRoot, release string) {
 }
 
 func TestBuilderBuildAndRepublish(t *testing.T) {
+	oldUmask := syscall.Umask(0o027)
+	defer syscall.Umask(oldUmask)
+
 	ctx := context.Background()
 	st := seedSiteTestStore(t)
 	renderer, err := render.New()
@@ -163,8 +167,18 @@ func TestBuilderBuildAndRepublish(t *testing.T) {
 		mustExistBuildFile(t, filepath.Join(currentDir, filepath.FromSlash(rel)))
 	}
 
-	// Static content must be world-readable even if the builder runs with a
-	// restrictive UMask (e.g. systemd UMask=0027).
+	// Static content and its parents must be world-readable even if the
+	// builder runs with a restrictive UMask (e.g. systemd UMask=0027).
+	if fi, err := os.Stat(staticRoot); err != nil {
+		t.Fatalf("stat static root mode: %v", err)
+	} else if fi.Mode().Perm() != 0o755 {
+		t.Errorf("static root mode = %o, want 755", fi.Mode().Perm())
+	}
+	if fi, err := os.Stat(filepath.Join(staticRoot, "releases")); err != nil {
+		t.Fatalf("stat releases root mode: %v", err)
+	} else if fi.Mode().Perm() != 0o755 {
+		t.Errorf("releases root mode = %o, want 755", fi.Mode().Perm())
+	}
 	if fi, err := os.Stat(filepath.Join(currentDir, "index.html")); err != nil {
 		t.Fatalf("stat index mode: %v", err)
 	} else if fi.Mode().Perm() != 0o644 {
