@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/7310C7310C/sigao-ai/internal/model"
+	"github.com/7310C7310C/sigao-ai/internal/t2s"
 )
 
 // Part is a fragment of the original verse text. Match reports whether the
@@ -153,14 +154,18 @@ func (idx *Index) VerseCount() int {
 // yields an empty result with Page 1 and a normalized PerPage.
 func (idx *Index) Search(q string, page, perPage int) Result {
 	perPage = normalizePerPage(perPage)
-	q = strings.TrimSpace(q)
-	if idx == nil || q == "" || utf8.RuneCountInString(q) > maxQueryRunes {
-		return Result{Query: q, Page: 1, PerPage: perPage}
+	rawQuery := strings.TrimSpace(q)
+	// Queries may be typed in Traditional Chinese (or mixed scripts); the
+	// Scripture corpus is Simplified, so normalize the query to Simplified for
+	// matching and highlighting while echoing the original query to the UI.
+	query := strings.TrimSpace(t2s.Convert(rawQuery))
+	if idx == nil || query == "" || utf8.RuneCountInString(query) > maxQueryRunes {
+		return Result{Query: rawQuery, Page: 1, PerPage: perPage}
 	}
 
-	fields := strings.Fields(q)
+	fields := strings.Fields(query)
 	if len(fields) == 0 || len(fields) > maxTerms {
-		return Result{Query: q, Page: 1, PerPage: perPage}
+		return Result{Query: rawQuery, Page: 1, PerPage: perPage}
 	}
 
 	terms := make([]string, 0, len(fields))
@@ -177,15 +182,15 @@ func (idx *Index) Search(q string, page, perPage int) Result {
 		terms = append(terms, t)
 	}
 	if len(terms) == 0 {
-		return Result{Query: q, Page: 1, PerPage: perPage}
+		return Result{Query: rawQuery, Page: 1, PerPage: perPage}
 	}
 	if page < 1 {
 		page = 1
 	}
 
 	res := Result{
-		Query:   q,
-		Books:   idx.searchBooks(strings.ToLower(q)),
+		Query:   rawQuery,
+		Books:   idx.searchBooks(strings.ToLower(query)),
 		Page:    page,
 		PerPage: perPage,
 	}

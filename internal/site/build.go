@@ -132,7 +132,7 @@ func (b *Builder) Build(ctx context.Context) (BuildResult, error) {
 	// Home page.
 	home := render.HomePage{
 		Site:       site,
-		Title:      "思高小助手 · 思高圣经在线阅读",
+		Title:      "思高小助手",
 		Canonical:  site.URL + "/",
 		Testaments: groupTestaments(books),
 	}
