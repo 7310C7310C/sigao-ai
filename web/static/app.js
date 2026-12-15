@@ -83,6 +83,15 @@
   function getProgress() {
     return normalizeEntry(readJSON(PROGRESS_KEY, null));
   }
+  function getProgressForPath(path) {
+    var current = getProgress();
+    if (current && current.path === path) return current;
+    var hist = getHistory();
+    for (var i = 0; i < hist.length; i++) {
+      if (hist[i].path === path) return hist[i];
+    }
+    return null;
+  }
   function getHistory() {
     var arr = readJSON(HISTORY_KEY, []);
     if (!Array.isArray(arr)) return [];
@@ -290,8 +299,8 @@
       if (hashEl) { targetEl = hashEl; }
     }
     if (!targetEl) {
-      var prog = getProgress();
-      if (prog && prog.path === path) {
+      var prog = getProgressForPath(path);
+      if (prog) {
         var progEl = verseByLine(prog.line);
         if (progEl) {
           targetEl = progEl;
