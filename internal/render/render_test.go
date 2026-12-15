@@ -227,6 +227,9 @@ func TestEarlyDeferScriptInHead(t *testing.T) {
 					t.Errorf("chapter.html: missing %q", want)
 				}
 			}
+			if strings.Contains(html, "ai-disclaimer") || strings.Contains(html, "内容由 AI 生成，采用天主教视角") {
+				t.Error("chapter.html: AI disclaimer should be removed")
+			}
 		}
 	}
 }

@@ -1387,3 +1387,63 @@ func TestServiceDisconnectKeepsGenerationAndCaches(t *testing.T) {
 		t.Fatalf("upstream calls after cache hit = %d, want 1", got)
 	}
 }
+
+func TestRenderMarkdownResidualBold(t *testing.T) {
+	out := RenderMarkdown("- **第一至第五节：**天主创造天地，命光出现。\n- **第六至第十三节：**天主安排穹苍。", 0)
+	if strings.Contains(out, "**") {
+		t.Errorf("residual bold markers remain: %q", out)
+	}
+	if !strings.Contains(out, "<strong>第一至第五节：</strong>天主创造天地") {
+		t.Errorf("bold label not repaired: %q", out)
+	}
+	if strings.HasPrefix(strings.TrimSpace(out), "<html") {
+		t.Errorf("RenderMarkdown returned a full document: %q", out)
+	}
+	code := RenderMarkdown("`**代码**`\n\n```\n**代码块**\n```", 0)
+	if !strings.Contains(code, "<code>**代码**</code>") || !strings.Contains(code, "**代码块**") {
+		t.Errorf("code/pre markers should be preserved: %q", code)
+	}
+	unpaired := RenderMarkdown("前文 **未闭合", 0)
+	if strings.Contains(unpaired, "**") {
+		t.Errorf("unpaired marker should be removed: %q", unpaired)
+	}
+	normal := RenderMarkdown("**正常粗体**正文", 0)
+	if !strings.Contains(normal, "<strong>正常粗体</strong>正文") {
+		t.Errorf("normal bold changed: %q", normal)
+	}
+}
+
+func TestServiceCacheHitRerendersLegacyHTML(t *testing.T) {
+	st, bookID := setupTestStore(t)
+	var calls int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&calls, 1)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"**旧标记：**正文"}}],"usage":{"total_tokens":5}}`)
+	}))
+	defer srv.Close()
+	svc := NewService(testConfig(srv.URL, false), st)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	first, err := svc.Generate(ctx, bookID, 1, "summary", "zh", false, nil)
+	if err != nil {
+		t.Fatalf("first generate: %v", err)
+	}
+	// Simulate a legacy cached row whose stored HTML had unresolved markers.
+	if _, err := st.DB().ExecContext(ctx, `UPDATE ai_responses SET content_html = ? WHERE id = ?`, "<p>**旧标记：**正文</p>", first.ID); err != nil {
+		t.Fatalf("update legacy html: %v", err)
+	}
+	cached, err := svc.Generate(ctx, bookID, 1, "summary", "zh", false, nil)
+	if err != nil {
+		t.Fatalf("cache hit: %v", err)
+	}
+	if !cached.Cached {
+		t.Fatalf("expected cache hit, got %+v", cached)
+	}
+	if strings.Contains(cached.ContentHTML, "**") || !strings.Contains(cached.ContentHTML, "<strong>旧标记：</strong>正文") {
+		t.Errorf("cache hit did not re-render legacy HTML: %q", cached.ContentHTML)
+	}
+	if got := atomic.LoadInt32(&calls); got != 1 {
+		t.Errorf("upstream calls = %d, want 1", got)
+	}
+}

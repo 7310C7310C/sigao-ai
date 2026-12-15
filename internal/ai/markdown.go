@@ -12,6 +12,8 @@ import (
 	"github.com/microcosm-cc/bluemonday"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/extension"
+	xhtml "golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
 
 	"github.com/7310C7310C/sigao-ai/internal/model"
 )
@@ -61,8 +63,8 @@ func RenderMarkdown(md string, citationCount int) string {
 		buf.WriteString(html.EscapeString(md))
 		buf.WriteString("</p>")
 	}
-	safe := markdownSanitizer.SanitizeBytes(buf.Bytes())
-	return citeMarkerRE.ReplaceAllStringFunc(string(safe), func(match string) string {
+	safe := normalizeResidualBold(string(markdownSanitizer.SanitizeBytes(buf.Bytes())))
+	return citeMarkerRE.ReplaceAllStringFunc(safe, func(match string) string {
 		m := citeMarkerRE.FindStringSubmatch(match)
 		if len(m) != 2 {
 			return ""
@@ -73,6 +75,63 @@ func RenderMarkdown(md string, citationCount int) string {
 		}
 		return fmt.Sprintf(`<sup class="ref"><a href="#cite-%d" id="ref-%d">[%d]</a></sup>`, n, n, n)
 	})
+}
+
+// normalizeResidualBold repairs emphasis that CommonMark does not recognize
+// when a bold run ends with punctuation immediately followed by a non-space
+// character (common in Chinese model output, e.g. "**第一至第五节：**天主").
+// Goldmark leaves those markers as literal text; this pass wraps paired
+// markers in <strong> and drops unmatched marker runs. Code/pre content is
+// left untouched. It runs after sanitizing and only creates strong/text nodes.
+func normalizeResidualBold(s string) string {
+	if !strings.Contains(s, "**") {
+		return s
+	}
+	nodes, err := xhtml.ParseFragment(strings.NewReader(s), &xhtml.Node{Type: xhtml.ElementNode, Data: "div", DataAtom: atom.Div})
+	if err != nil {
+		return s
+	}
+	var walk func(*xhtml.Node)
+	walk = func(n *xhtml.Node) {
+		for c := n.FirstChild; c != nil; {
+			next := c.NextSibling
+			if c.Type == xhtml.ElementNode && (c.Data == "code" || c.Data == "pre") {
+				c = next
+				continue
+			}
+			if c.Type == xhtml.TextNode && strings.Contains(c.Data, "**") {
+				replaceResidualBoldNode(c)
+			} else {
+				walk(c)
+			}
+			c = next
+		}
+	}
+	for _, n := range nodes {
+		walk(n)
+	}
+	var buf bytes.Buffer
+	for _, n := range nodes {
+		_ = xhtml.Render(&buf, n)
+	}
+	return buf.String()
+}
+
+func replaceResidualBoldNode(n *xhtml.Node) {
+	parts := strings.Split(n.Data, "**")
+	for i, part := range parts {
+		if part == "" {
+			continue
+		}
+		if i%2 == 1 && i < len(parts)-1 {
+			strong := &xhtml.Node{Type: xhtml.ElementNode, Data: "strong"}
+			strong.AppendChild(&xhtml.Node{Type: xhtml.TextNode, Data: part})
+			n.Parent.InsertBefore(strong, n)
+			continue
+		}
+		n.Parent.InsertBefore(&xhtml.Node{Type: xhtml.TextNode, Data: part}, n)
+	}
+	n.Parent.RemoveChild(n)
 }
 
 // footnoteDefinitionRE matches a line that starts with [^N] followed by

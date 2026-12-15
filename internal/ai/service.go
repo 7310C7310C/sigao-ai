@@ -232,10 +232,13 @@ func (s *Service) Generate(ctx context.Context, bookID int64, chapter int, funct
 					citations = []model.Citation{}
 				}
 				log.Printf("ai: cache hit book=%d chapter=%d fn=%s lang=%s id=%d", bookID, chapter, functionType, lang, cached.ID)
+				// Re-render cached Markdown so renderer fixes apply to older rows
+				// (and stored HTML can never lag behind the current sanitizer).
+				contentHTML := RenderMarkdown(cached.ContentMD, len(citations)) + RenderCitationsHTML(citations)
 				return &Result{
 					ID:          cached.ID,
 					ContentMD:   cached.ContentMD,
-					ContentHTML: cached.ContentHTML,
+					ContentHTML: contentHTML,
 					Citations:   citations,
 					Cached:      true,
 					Model:       cached.Model,
