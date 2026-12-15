@@ -1535,3 +1535,24 @@ func TestServiceContentHTMLHasFixedOpening(t *testing.T) {
 		t.Errorf("cached fixed opening mismatch: cached=%v html=%q", cached.Cached, cached.ContentHTML)
 	}
 }
+
+func TestEnsureAnswerOpeningEdgeCases(t *testing.T) {
+	cases := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{"opening only", FixedAnswerOpening, FixedAnswerOpening},
+		{"opening and body same line", FixedAnswerOpening + "正文内容", FixedAnswerOpening + "\n\n正文内容"},
+		{"repeated opening", FixedAnswerOpening + "\n\n" + FixedAnswerOpening + "\n\n正文", FixedAnswerOpening + "\n\n正文"},
+		{"partial opening", "以下回答由", FixedAnswerOpening},
+		{"partial opening sentence", "以下回答由 Magisterium AI 提供，嚴格", FixedAnswerOpening},
+		{"substantive mention", "Magisterium AI 是本次回答使用的工具，下面介绍约纳。\n\n正文内容", FixedAnswerOpening + "\n\nMagisterium AI 是本次回答使用的工具，下面介绍约纳。\n\n正文内容"},
+		{"opening punctuation then body", "以下回答由 Magisterium AI 提供。正文", FixedAnswerOpening + "\n\n正文"},
+	}
+	for _, tc := range cases {
+		if got := EnsureAnswerOpening(tc.in); got != tc.want {
+			t.Errorf("%s: got %q want %q", tc.name, got, tc.want)
+		}
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/microcosm-cc/bluemonday"
 	"github.com/yuin/goldmark"
@@ -213,24 +214,36 @@ const FixedAnswerOpening = "以下回答由 Magisterium AI 提供，严格依据
 
 func stripLeadingAnswerOpening(md string) string {
 	s := strings.TrimSpace(strings.ReplaceAll(md, "\r\n", "\n"))
-	if s == "" {
-		return s
-	}
-	cut := len(s)
-	if i := strings.Index(s, "\n\n"); i >= 0 {
-		cut = i
-	} else if i := strings.IndexByte(s, '\n'); i >= 0 {
-		cut = i
-	}
-	first := strings.Trim(s[:cut], " \t\r\n#>*_`")
-	if strings.Contains(first, "Magisterium AI") || strings.HasPrefix(first, "以下回答由") {
-		rest := s
-		if cut < len(s) {
-			rest = strings.TrimLeft(s[cut:], "\n")
+	for {
+		lead := 0
+		for lead < len(s) && strings.ContainsRune(" \t\r\n#>*_`-", rune(s[lead])) {
+			lead++
 		}
-		return strings.TrimSpace(rest)
+		t := s[lead:]
+		if !strings.HasPrefix(t, "以下回答由") {
+			break
+		}
+		cut := len(t)
+		if i := strings.IndexAny(t, "\n。"); i >= 0 {
+			if strings.HasPrefix(t[i:], "。") {
+				_, size := utf8.DecodeRuneInString(t[i:])
+				cut = i + size
+			} else {
+				cut = i + 1
+			}
+		}
+		after := t[cut:]
+		// Remove the closing emphasis marker only when the opening itself was
+		// wrapped in **/__ markers. Do not eat a ** that starts answer content.
+		prefix := s[:lead]
+		if strings.Contains(prefix, "**") && strings.HasPrefix(after, "**") {
+			after = after[2:]
+		} else if strings.Contains(prefix, "__") && strings.HasPrefix(after, "__") {
+			after = after[2:]
+		}
+		s = strings.TrimLeft(after, " \t\r\n")
 	}
-	return s
+	return strings.TrimSpace(s)
 }
 
 // EnsureAnswerOpening strips any model-provided fixed opening paragraph and

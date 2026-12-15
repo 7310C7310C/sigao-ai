@@ -145,8 +145,8 @@ func TestCSSSubsetPerTemplate(t *testing.T) {
 		if strings.Contains(html, "/*__SIGAO_INLINE_CSS__*/") {
 			t.Errorf("%s: CSS marker was not substituted", name)
 		}
-		start := strings.Index(html, "<style>")
-		end := strings.Index(html, "</style>")
+		start := strings.LastIndex(html, "<style>")
+		end := strings.LastIndex(html, "</style>")
 		if start < 0 || end < start {
 			t.Errorf("%s: missing inline style block", name)
 			continue
