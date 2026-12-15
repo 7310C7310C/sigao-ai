@@ -1,7 +1,11 @@
+COMMIT := $(shell git rev-parse --short=12 HEAD 2>/dev/null || echo unknown)
+TREE := $(shell git rev-parse HEAD^{tree} 2>/dev/null || echo unknown)
+LDFLAGS := -s -w -X main.BuildCommit=$(COMMIT) -X main.BuildTree=$(TREE)
+
 .PHONY: build test run fmt
 
 build:
-	go build -trimpath -ldflags "-s -w" -o bin/sigao ./cmd/sigao
+	go build -trimpath -ldflags "$(LDFLAGS)" -o bin/sigao ./cmd/sigao
 
 test:
 	go test ./...
