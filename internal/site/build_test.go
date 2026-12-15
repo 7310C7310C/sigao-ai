@@ -163,6 +163,18 @@ func TestBuilderBuildAndRepublish(t *testing.T) {
 		mustExistBuildFile(t, filepath.Join(currentDir, filepath.FromSlash(rel)))
 	}
 
+	// Static content must be world-readable even if the builder runs with a
+	// restrictive UMask (e.g. systemd UMask=0027).
+	if fi, err := os.Stat(filepath.Join(currentDir, "index.html")); err != nil {
+		t.Fatalf("stat index mode: %v", err)
+	} else if fi.Mode().Perm() != 0o644 {
+		t.Errorf("index.html mode = %o, want 644", fi.Mode().Perm())
+	}
+	if fi, err := os.Stat(filepath.Join(currentDir, "book", "genesis", "1")); err != nil {
+		t.Fatalf("stat chapter dir mode: %v", err)
+	} else if fi.Mode().Perm() != 0o755 {
+		t.Errorf("chapter dir mode = %o, want 755", fi.Mode().Perm())
+	}
 	chapterHTML := readBuildTestFile(t, filepath.Join(currentDir, "book", "genesis", "1", "index.html"))
 	if strings.Contains(chapterHTML, "<script>alert(1)</script>") {
 		t.Error("chapter HTML contains raw script payload; verse text must be escaped")

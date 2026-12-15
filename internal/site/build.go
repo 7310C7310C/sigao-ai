@@ -225,6 +225,12 @@ func (b *Builder) Build(ctx context.Context) (BuildResult, error) {
 		return BuildResult{}, err
 	}
 
+	// Static files are public; force world-readable modes even when the
+	// service unit uses UMask=0027.
+	if err := chmodPublicTree(tmpDir); err != nil {
+		return BuildResult{}, fmt.Errorf("chmod release: %w", err)
+	}
+
 	// Publish: rename tmp dir to final release, then atomically swap symlink.
 	finalDir := filepath.Join(releasesDir, name)
 	if err := os.Rename(tmpDir, finalDir); err != nil {
@@ -333,6 +339,18 @@ func (b *Builder) prune(releasesDir, current string) {
 		}
 		_ = os.RemoveAll(filepath.Join(releasesDir, old))
 	}
+}
+
+func chmodPublicTree(root string) error {
+	return filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		if info.IsDir() {
+			return os.Chmod(path, 0o755)
+		}
+		return os.Chmod(path, 0o644)
+	})
 }
 
 func syncDir(path string) error {

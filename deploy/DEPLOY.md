@@ -11,7 +11,7 @@ go test -timeout 120s ./...
 go vet ./...
 make build   # -ldflags 注入 BuildCommit/BuildTree，可用 ./bin/sigao version 验证
 # 或手动：
-# go build -trimpath -ldflags "-s -w -X main.BuildCommit=$(git rev-parse HEAD) -X main.BuildTree=$(git rev-parse HEAD^{tree})" -o sigao ./cmd/sigao
+# go build -trimpath -ldflags "-s -w -X main.BuildCommit=$(git rev-parse HEAD) -X main.BuildTree=$(git rev-parse HEAD^{tree})" -o bin/sigao ./cmd/sigao
 ./bin/sigao version
 ```
 
