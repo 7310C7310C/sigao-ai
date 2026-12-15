@@ -406,6 +406,29 @@
     render();
   }
 
+  /* ---------- Lazy next-chapter prefetch ---------- */
+  function initLazyPrefetch() {
+    var root = document.querySelector('main[data-book-slug][data-chapter]');
+    if (!root) return;
+    var nextUrl = root.getAttribute('data-next-url');
+    if (!nextUrl) return;
+    var done = false;
+    function prefetch() {
+      if (done) return;
+      done = true;
+      var link = document.createElement('link');
+      link.rel = 'prefetch';
+      link.href = nextUrl;
+      document.head.appendChild(link);
+    }
+    var nextLinks = document.querySelectorAll('.chapter-nav a[rel="next"], .chapter-nav a.nav-next');
+    for (var i = 0; i < nextLinks.length; i++) {
+      nextLinks[i].addEventListener('mouseenter', prefetch, { once: true });
+      nextLinks[i].addEventListener('focus', prefetch, { once: true });
+      nextLinks[i].addEventListener('touchstart', prefetch, { passive: true, once: true });
+    }
+  }
+
   /* ---------- Keyboard chapter navigation ---------- */
   function initKeyboardNav() {
     var root = document.querySelector('main[data-book-slug][data-chapter]');
@@ -431,6 +454,7 @@
     initChapterProgress();
     initHomeReading();
     initRecentPage();
+    initLazyPrefetch();
     initKeyboardNav();
   }
 
