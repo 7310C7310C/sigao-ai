@@ -77,7 +77,6 @@ type inflightCall struct {
 	result  *Result
 	err     error
 	waiters int
-	cancel  context.CancelFunc
 }
 
 type generationParams struct {
@@ -292,10 +291,12 @@ func (s *Service) Generate(ctx context.Context, bookID int64, chapter int, funct
 			return nil, ctx.Err()
 		}
 	}
-	// Generation runs with a detached context so a disconnecting leader does
-	// not cancel the shared upstream call while other waiters are attached.
+	// Generation runs with a detached context. Closing the AI panel (or a
+	// browser navigation) must not cancel an in-flight answer: it keeps
+	// running in the background and is cached for the next request, even when
+	// no client is currently waiting on it.
 	genCtx, genCancel := context.WithTimeout(context.WithoutCancel(ctx), 150*time.Second)
-	call := &inflightCall{done: make(chan struct{}), waiters: 1, cancel: genCancel}
+	call := &inflightCall{done: make(chan struct{}), waiters: 1}
 	s.inflight[key] = call
 	s.mu.Unlock()
 
@@ -336,9 +337,8 @@ func (s *Service) leaveInflight(call *inflightCall) {
 	if call.waiters > 0 {
 		call.waiters--
 	}
-	if call.waiters == 0 && call.cancel != nil {
-		call.cancel()
-	}
+	// Do not cancel the generation when the last waiter disconnects. The
+	// result is saved to the cache and later clicks can reuse it.
 	s.mu.Unlock()
 }
 

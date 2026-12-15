@@ -1311,3 +1311,79 @@ func TestServiceSingleflightLeaderCancelKeepsWaiter(t *testing.T) {
 		t.Fatalf("upstream calls = %d, want 1", got)
 	}
 }
+
+func TestServiceDisconnectKeepsGenerationAndCaches(t *testing.T) {
+	st, bookID := setupTestStore(t)
+	var calls int32
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var once sync.Once
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&calls, 1)
+		once.Do(func() { close(started) })
+		select {
+		case <-release:
+		case <-r.Context().Done():
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"界面关闭后后台仍完成"}}],"usage":{"total_tokens":5}}`)
+	}))
+	defer srv.Close()
+
+	svc := NewService(testConfig(srv.URL, false), st)
+	leaderCtx, cancelLeader := context.WithCancel(context.Background())
+	leaderOut := make(chan error, 1)
+	go func() {
+		_, err := svc.Generate(leaderCtx, bookID, 1, "summary", "zh", false, nil)
+		leaderOut <- err
+	}()
+
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("upstream call did not start")
+	}
+	cancelLeader()
+	select {
+	case err := <-leaderOut:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("leader err = %v, want context.Canceled", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("leader did not return after cancel")
+	}
+
+	// Release the upstream response even though no client is waiting. The
+	// detached generation must still finish and persist its cache row.
+	close(release)
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		svc.mu.Lock()
+		inflight := len(svc.inflight)
+		svc.mu.Unlock()
+		if inflight == 0 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if got := atomic.LoadInt32(&calls); got != 1 {
+		t.Fatalf("upstream calls = %d, want 1", got)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	res, err := svc.Generate(ctx, bookID, 1, "summary", "zh", false, nil)
+	if err != nil {
+		t.Fatalf("cached generate: %v", err)
+	}
+	if !res.Cached {
+		t.Errorf("result after background completion should be cached, got %+v", res)
+	}
+	if res.ContentMD != "界面关闭后后台仍完成" {
+		t.Errorf("unexpected content: %q", res.ContentMD)
+	}
+	if got := atomic.LoadInt32(&calls); got != 1 {
+		t.Fatalf("upstream calls after cache hit = %d, want 1", got)
+	}
+}

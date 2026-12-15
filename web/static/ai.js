@@ -42,6 +42,8 @@
     var lastFn = null;
     var lastLabel = '';
     var lastTrigger = null;
+    var activeFn = null;
+    var resultCache = {};
     var scrollLocked = false;
 
     function lockPageScroll() {
@@ -124,11 +126,14 @@
       hideStatus();
       hideError();
       if (pendingEl) pendingEl.hidden = true;
+      var out = typeof html === 'string' ? html : '';
       if (contentEl) {
-        contentEl.innerHTML = typeof html === 'string' ? html : '';
+        contentEl.innerHTML = out;
         contentEl.hidden = false;
       }
       if (regenBtn && lastFn) regenBtn.hidden = false;
+      if (lastFn && out) resultCache[lastFn] = out;
+      activeFn = null;
       focusContentIfIdle();
       controller = null;
     }
@@ -137,7 +142,22 @@
       if (pendingEl) pendingEl.hidden = true;
       showError(msg);
       if (regenBtn && lastFn) regenBtn.hidden = false;
+      activeFn = null;
       controller = null;
+    }
+
+    function showCached(html) {
+      hideStatus();
+      hideError();
+      if (pendingEl) { pendingEl.hidden = true; pendingEl.textContent = ''; }
+      if (contentEl) {
+        contentEl.innerHTML = html || '';
+        contentEl.hidden = !html;
+      }
+      if (regenBtn && lastFn) regenBtn.hidden = false;
+      activeFn = null;
+      controller = null;
+      focusContent();
     }
 
     function openPanel(trigger) {
@@ -147,14 +167,10 @@
       focusContent();
     }
     function closePanel() {
-      if (controller) {
-        try { controller.abort(); } catch (e) {}
-        controller = null;
-      }
-      requestSeq++;
+      // Deliberately do not abort the active fetch or bump requestSeq:
+      // closing the panel must let generation finish in the background.
       panel.hidden = true;
       unlockPageScroll();
-      hideStatus();
       if (lastTrigger && typeof lastTrigger.focus === 'function') {
         try { lastTrigger.focus(); } catch (e) {}
       }
@@ -312,6 +328,7 @@
       var seq = ++requestSeq;
       var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
       controller = ctrl;
+      activeFn = lastFn;
 
       resetView();
       if (titleEl) titleEl.textContent = lastLabel || 'AI 读经辅助';
@@ -377,6 +394,23 @@
       if (!fn) return;
       lastFn = fn;
       lastLabel = (btn.textContent || '').trim() || fn;
+      if (controller && activeFn === fn) {
+        openPanel(btn);
+        if (titleEl) titleEl.textContent = lastLabel || 'AI 读经辅助';
+        focusContent();
+        return;
+      }
+      if (Object.prototype.hasOwnProperty.call(resultCache, fn)) {
+        if (controller) {
+          try { controller.abort(); } catch (e) {}
+          controller = null;
+          requestSeq++;
+        }
+        openPanel(btn);
+        if (titleEl) titleEl.textContent = lastLabel || 'AI 读经辅助';
+        showCached(resultCache[fn]);
+        return;
+      }
       openPanel(btn);
       generate(false);
     }
