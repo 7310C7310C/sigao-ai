@@ -176,9 +176,9 @@ func TestMigrateLegacyPromptRowsOnceAndDropSets(t *testing.T) {
 	}
 	check := func(key, wantPrefix string, wantActive int) {
 		t.Helper()
-		var name, tmpl string
+		var tmpl string
 		var active int
-		if err := sqlDB.QueryRow(`SELECT prompt_name, prompt_template, is_active FROM ai_prompts WHERE prompt_key = ?`, key).Scan(&name, &tmpl, &active); err != nil {
+		if err := sqlDB.QueryRow(`SELECT prompt_template, is_active FROM ai_prompts WHERE prompt_key = ?`, key).Scan(&tmpl, &active); err != nil {
 			t.Fatalf("legacy prompt %s missing: %v", key, err)
 		}
 		if active != wantActive {
@@ -188,25 +188,53 @@ func TestMigrateLegacyPromptRowsOnceAndDropSets(t *testing.T) {
 			t.Errorf("%s template prefix mismatch: %q", key, tmpl[:min(len(tmpl), 60)])
 		}
 	}
-	check("system_default_zh_original", "你是一位精通天主教教理和思高圣经（中国译本）的灵修导师。", 0)
 	check("system_default_zh_initial", "你是一位精通天主教教理和思高圣经的灵修导师。", 0)
-	check("summary_zh_original", "三百字以下总结以下经文", 0)
 	check("summary_zh_initial", "你是一位精通天主教教理和思高圣经（中国译本）的灵修导师。", 0)
-	check("history_zh_original", "请介绍以下经文的历史背景", 0)
 	check("prayer_zh_initial", "你是一位精通天主教教理和思高圣经（中国译本）的灵修导师。", 0)
+	// The intermediate split variant must not exist.
+	var originalN int
+	if err := sqlDB.QueryRow(`SELECT COUNT(*) FROM ai_prompts WHERE prompt_key LIKE '%\_original' ESCAPE '\'`).Scan(&originalN); err != nil {
+		t.Fatal(err)
+	}
+	if originalN != 0 {
+		t.Errorf("intermediate original prompt rows remain: %d", originalN)
+	}
 	// Deleted legacy prompt must stay deleted after a restart/migrate (marker).
-	if _, err := sqlDB.Exec(`DELETE FROM ai_prompts WHERE prompt_key = 'summary_zh_original'`); err != nil {
+	if _, err := sqlDB.Exec(`DELETE FROM ai_prompts WHERE prompt_key = 'summary_zh_initial'`); err != nil {
 		t.Fatal(err)
 	}
 	if err := Migrate(context.Background(), sqlDB); err != nil {
 		t.Fatalf("second migrate: %v", err)
 	}
 	var n int
-	if err := sqlDB.QueryRow(`SELECT COUNT(*) FROM ai_prompts WHERE prompt_key = 'summary_zh_original'`).Scan(&n); err != nil {
+	if err := sqlDB.QueryRow(`SELECT COUNT(*) FROM ai_prompts WHERE prompt_key = 'summary_zh_initial'`).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	if n != 0 {
 		t.Error("legacy prompt was resurrected after deletion")
+	}
+}
+
+func TestMigrateCleansIntermediateOriginalPrompts(t *testing.T) {
+	sqlDB := openTestDB(t)
+	// Simulate a DB that had legacy_prompts_v1 applied with the old intermediate rows.
+	if _, err := sqlDB.Exec(`DELETE FROM schema_migrations WHERE name = 'legacy_prompts_cleanup_v2'`); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range legacyOriginalPromptKeys {
+		if _, err := sqlDB.Exec(`INSERT INTO ai_prompts (prompt_key, prompt_name, prompt_type, prompt_template, function_type, lang, is_active, order_index) VALUES (?, '旧中间版', 'function', 'x {verses}', 'summary', 'zh', 0, 99)`, key); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := Migrate(context.Background(), sqlDB); err != nil {
+		t.Fatalf("migrate cleanup: %v", err)
+	}
+	var n int
+	if err := sqlDB.QueryRow(`SELECT COUNT(*) FROM ai_prompts WHERE prompt_key LIKE '%\_original' ESCAPE '\'`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 0 {
+		t.Errorf("cleanup v2 left intermediate rows: %d", n)
 	}
 }
 
