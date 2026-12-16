@@ -16,6 +16,7 @@ import (
 
 	"github.com/7310C7310C/sigao-ai/internal/ai"
 	"github.com/7310C7310C/sigao-ai/internal/config"
+	"github.com/7310C7310C/sigao-ai/internal/model"
 	"github.com/7310C7310C/sigao-ai/internal/render"
 	"github.com/7310C7310C/sigao-ai/internal/search"
 	"github.com/7310C7310C/sigao-ai/internal/site"
@@ -227,6 +228,19 @@ type aiRequest struct {
 	Stream       bool   `json:"stream"`
 }
 
+// publicCitations keeps the citation metadata needed by API clients and drops
+// the large upstream excerpt (cited_text) and internal document_index fields.
+// Full citations remain stored in SQLite and visible in the admin detail page.
+func publicCitations(in []model.Citation) []model.Citation {
+	out := make([]model.Citation, 0, len(in))
+	for _, c := range in {
+		c.CitedText = ""
+		c.DocumentIndex = nil
+		out = append(out, c)
+	}
+	return out
+}
+
 func (s *Server) handleAIGenerate(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
 	var req aiRequest
@@ -271,7 +285,7 @@ func (s *Server) handleAIGenerate(w http.ResponseWriter, r *http.Request) {
 			"id":        res.ID,
 			"html":      res.ContentHTML,
 			"content":   res.ContentMD,
-			"citations": res.Citations,
+			"citations": publicCitations(res.Citations),
 			"cached":    res.Cached,
 			"model":     res.Model,
 		})
@@ -352,7 +366,7 @@ func (s *Server) handleAIGenerate(w http.ResponseWriter, r *http.Request) {
 		"id":        res.ID,
 		"html":      res.ContentHTML,
 		"content":   res.ContentMD,
-		"citations": res.Citations,
+		"citations": publicCitations(res.Citations),
 		"cached":    res.Cached,
 		"model":     res.Model,
 	})

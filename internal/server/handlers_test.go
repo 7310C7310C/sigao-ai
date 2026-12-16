@@ -19,6 +19,7 @@ import (
 	"github.com/7310C7310C/sigao-ai/internal/ai"
 	"github.com/7310C7310C/sigao-ai/internal/config"
 	"github.com/7310C7310C/sigao-ai/internal/db"
+	"github.com/7310C7310C/sigao-ai/internal/model"
 	"github.com/7310C7310C/sigao-ai/internal/render"
 	"github.com/7310C7310C/sigao-ai/internal/site"
 	"github.com/7310C7310C/sigao-ai/internal/store"
@@ -366,10 +367,19 @@ func TestAIGenerateStreamsHTMLSnapshotsWithoutVerifiedText(t *testing.T) {
 			"以下回答由 Magisterium AI 提供。\n\n",
 			"**天主**创造天地，并赐给人尊严。",
 		}
-		for _, c := range chunks {
-			payload, _ := json.Marshal(map[string]any{
+		for i, c := range chunks {
+			body := map[string]any{
 				"choices": []any{map[string]any{"delta": map[string]any{"content": c}}},
-			})
+			}
+			if i == len(chunks)-1 {
+				body["citations"] = []map[string]any{{
+					"document_title": "Doc One",
+					"source_url":     "https://example.com/doc",
+					"cited_text":     "very long upstream excerpt",
+					"document_index": 0,
+				}}
+			}
+			payload, _ := json.Marshal(body)
 			_, _ = io.WriteString(w, "data: "+string(payload)+"\n\n")
 			if flusher != nil {
 				flusher.Flush()
@@ -393,6 +403,7 @@ func TestAIGenerateStreamsHTMLSnapshotsWithoutVerifiedText(t *testing.T) {
 	// Decode SSE data lines and inspect the rendered HTML payloads (json.Marshal
 	// escapes < as \u003c, so a raw-string check is not enough).
 	var snapshots, doneHTML []string
+	var doneCitations []any
 	event := ""
 	for _, line := range strings.Split(out, "\n") {
 		switch {
@@ -409,6 +420,9 @@ func TestAIGenerateStreamsHTMLSnapshotsWithoutVerifiedText(t *testing.T) {
 				}
 				if event == "done" {
 					doneHTML = append(doneHTML, h)
+					if cs, ok := payload["citations"].([]any); ok {
+						doneCitations = cs
+					}
 				}
 			}
 		}
@@ -424,6 +438,44 @@ func TestAIGenerateStreamsHTMLSnapshotsWithoutVerifiedText(t *testing.T) {
 	}
 	if strings.Contains(doneHTML[0], "Verified Bible text") {
 		t.Fatalf("done html contains verified Scripture: %q", doneHTML[0])
+	}
+	if len(doneCitations) != 1 {
+		t.Fatalf("done citations = %v, want 1 item", doneCitations)
+	}
+	cit, ok := doneCitations[0].(map[string]any)
+	if !ok {
+		t.Fatalf("done citation type = %T", doneCitations[0])
+	}
+	if cit["document_title"] != "Doc One" || cit["source_url"] != "https://example.com/doc" {
+		t.Fatalf("done citation metadata lost: %v", cit)
+	}
+	if _, ok := cit["cited_text"]; ok {
+		t.Fatalf("done citation leaked cited_text: %v", cit)
+	}
+	if _, ok := cit["document_index"]; ok {
+		t.Fatalf("done citation leaked document_index: %v", cit)
+	}
+}
+
+func TestPublicCitationsTrimsHeavyFields(t *testing.T) {
+	in := []model.Citation{{
+		DocumentTitle: "T",
+		CitedText:     "long excerpt",
+		DocumentIndex: 2,
+		SourceURL:     "https://example.com/doc",
+	}}
+	out := publicCitations(in)
+	if len(out) != 1 || out[0].DocumentTitle != "T" || out[0].SourceURL != "https://example.com/doc" {
+		t.Fatalf("metadata lost: %+v", out)
+	}
+	if out[0].CitedText != "" || out[0].DocumentIndex != nil {
+		t.Fatalf("heavy fields not cleared: %+v", out[0])
+	}
+	if in[0].CitedText != "long excerpt" || in[0].DocumentIndex != 2 {
+		t.Fatalf("input mutated: %+v", in[0])
+	}
+	if got := publicCitations(nil); got == nil || len(got) != 0 {
+		t.Fatalf("nil citations should return empty slice, got %#v", got)
 	}
 }
 
