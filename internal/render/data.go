@@ -205,6 +205,14 @@ type AdminImportPage struct {
 	Warnings  []string
 }
 
+// AdminPromptGroup is one of the four AI functions and its prompt variants.
+type AdminPromptGroup struct {
+	Key        string
+	Name       string
+	ActiveName string
+	Prompts    []model.Prompt
+}
+
 // AdminPromptsPage is the data for templates/admin/prompts.html.
 type AdminPromptsPage struct {
 	AdminBase
@@ -212,6 +220,7 @@ type AdminPromptsPage struct {
 	PromptSets      []model.PromptSet
 	SystemPrompts   []model.Prompt
 	FunctionPrompts []model.Prompt
+	FunctionGroups  []AdminPromptGroup
 }
 
 // AdminPromptEditPage is the data for templates/admin/prompt_edit.html.

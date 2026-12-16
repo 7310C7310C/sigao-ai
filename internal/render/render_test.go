@@ -42,7 +42,7 @@ func TestRenderAllTemplates(t *testing.T) {
 		"admin_login.html":       render.AdminLoginPage{Site: site, Title: "登录", CSRF: "tok", Error: "err", Username: "admin"},
 		"admin_dashboard.html":   render.AdminDashboardPage{AdminBase: base, Title: "后台", Stats: model.AIStats{Total: 1}, Usage: model.UsageStats{Day: "2026-12-15", Calls: 1}, BookCount: 73, VerseCount: 35761, PromptCount: 5, CacheCount: 1, BuildLabel: "2026-12-15"},
 		"admin_import.html":      render.AdminImportPage{AdminBase: base, Title: "导入", HasReport: true, Success: true, Message: "ok", Rows: 1, Books: 1, Chapters: 1, Verses: 1, Errors: []string{"e"}, Warnings: []string{"w"}},
-		"admin_prompts.html":     render.AdminPromptsPage{AdminBase: base, Title: "提示词", SystemPrompts: []model.Prompt{prompt}, FunctionPrompts: []model.Prompt{prompt}},
+		"admin_prompts.html":     render.AdminPromptsPage{AdminBase: base, Title: "提示词", PromptSets: []model.PromptSet{{Key: "original_zh", Name: "原版提示词"}}, SystemPrompts: []model.Prompt{prompt}, FunctionPrompts: []model.Prompt{prompt}, FunctionGroups: []render.AdminPromptGroup{{Key: "summary", Name: "经文总结", ActiveName: "经文总结", Prompts: []model.Prompt{prompt}}}},
 		"admin_prompt_edit.html": render.AdminPromptEditPage{AdminBase: base, Title: "编辑", Prompt: &prompt},
 		"admin_results.html":     render.AdminResultsPage{AdminBase: base, Title: "结果", Results: []model.AIResponse{*resp}, Stats: model.AIStats{Total: 1}, Usage: model.UsageStats{}, Total: 1, Page: 1, TotalPages: 1},
 		"admin_result.html":      render.AdminResultPage{AdminBase: base, Title: "详情", Result: resp, ContentHTML: template.HTML("<p>内容</p>"), Citations: []model.Citation{{DocumentTitle: "标题", SourceURL: "https://example.com"}}, RequestPretty: "{}", ResponsePretty: "{}"},

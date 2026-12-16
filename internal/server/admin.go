@@ -374,12 +374,33 @@ func (s *Server) handleAdminPrompts(w http.ResponseWriter, r *http.Request) {
 			normalizePromptText(sets[i].SaintsTemplate) == activeFn["saints"] &&
 			normalizePromptText(sets[i].PrayerTemplate) == activeFn["prayer"]
 	}
+	groups := []render.AdminPromptGroup{
+		{Key: "summary", Name: model.FunctionName("summary")},
+		{Key: "history", Name: model.FunctionName("history")},
+		{Key: "saints", Name: model.FunctionName("saints")},
+		{Key: "prayer", Name: model.FunctionName("prayer")},
+	}
+	groupIdx := map[string]int{}
+	for i, g := range groups {
+		groupIdx[g.Key] = i
+	}
+	for _, p := range fn {
+		i, ok := groupIdx[p.FunctionType]
+		if !ok {
+			continue
+		}
+		groups[i].Prompts = append(groups[i].Prompts, p)
+		if p.IsActive {
+			groups[i].ActiveName = p.Name
+		}
+	}
 	data := render.AdminPromptsPage{
 		AdminBase:       s.adminBase(r, "prompts", w),
 		Title:           "提示词管理",
 		PromptSets:      sets,
 		SystemPrompts:   sys,
 		FunctionPrompts: fn,
+		FunctionGroups:  groups,
 	}
 	s.renderAdmin(w, r, http.StatusOK, "admin_prompts.html", data)
 }
