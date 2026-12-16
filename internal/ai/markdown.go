@@ -138,7 +138,7 @@ func replaceResidualBoldNode(n *xhtml.Node) {
 // footnoteDefinitionRE matches a line that starts with [^N] followed by
 // whitespace, which is how the upstream model emits footnote definitions
 // (as opposed to inline references in the middle of a sentence).
-var footnoteDefinitionRE = regexp.MustCompile(`(?m)^\[\^[0-9]+\]\s`)
+var footnoteDefinitionRE = regexp.MustCompile(`(?m)^\[\^[0-9]+\]:?\s`)
 
 // StripFootnoteDefinitions removes the trailing footnote definition block from
 // model output, mirroring the legacy removeFootnotes behavior: truncate at the

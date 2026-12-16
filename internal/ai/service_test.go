@@ -108,6 +108,11 @@ func TestStripFootnoteDefinitions(t *testing.T) {
 			want: "正文内容",
 		},
 		{
+			name: "markdown footnote definitions with colon",
+			in:   "正文。[^1] [^3]\n\n[^1]: [^2] [^4]  \n[^2]: [^6]  \n[^3]: [^1] [^4]",
+			want: "正文。[^1] [^3]",
+		},
+		{
 			name: "inline reference unchanged",
 			in:   "正文 [^1] 仍在句中",
 			want: "正文 [^1] 仍在句中",
