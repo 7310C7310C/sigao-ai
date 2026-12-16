@@ -467,7 +467,8 @@
         markCard.hidden = true;
       }
     }
-    section.dataset.count = String(visible);
+    var cardsEl = section.querySelector('.reading-cards');
+    if (cardsEl) cardsEl.dataset.count = String(visible);
     section.hidden = visible === 0;
   }
 
