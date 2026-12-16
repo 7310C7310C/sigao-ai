@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 )
 
@@ -112,6 +113,30 @@ func migrateLegacyPrompts(ctx context.Context, sqlDB *sql.DB) error {
 		for _, key := range legacyOriginalPromptKeys {
 			if _, err := tx.ExecContext(ctx, `DELETE FROM ai_prompts WHERE prompt_key = ?`, key); err != nil {
 				return fmt.Errorf("remove intermediate prompt %s: %w", key, err)
+			}
+		}
+		// Repair any already-inserted initial variants that an earlier migration
+		// stripped back to body-only templates; preserve their active state.
+		for _, p := range prompts {
+			var id int64
+			err := tx.QueryRowContext(ctx, `SELECT id FROM ai_prompts WHERE prompt_key = ?`, p.PromptKey).Scan(&id)
+			if errors.Is(err, sql.ErrNoRows) {
+				if _, err := tx.ExecContext(ctx, `INSERT INTO ai_prompts
+					(prompt_key, prompt_name, prompt_type, prompt_template, function_type, lang, is_active, order_index, created_at, updated_at)
+					VALUES (?, ?, ?, ?, ?, 'zh', 0, ?, datetime('now'), datetime('now'))`,
+					p.PromptKey, p.PromptName, p.PromptType, p.Template, p.FunctionType, p.OrderIndex); err != nil {
+					return fmt.Errorf("insert legacy prompt %s: %w", p.PromptKey, err)
+				}
+				continue
+			}
+			if err != nil {
+				return fmt.Errorf("load legacy prompt %s: %w", p.PromptKey, err)
+			}
+			if _, err := tx.ExecContext(ctx, `UPDATE ai_prompts
+				SET prompt_name = ?, prompt_type = ?, prompt_template = ?, function_type = ?, lang = 'zh', order_index = ?, updated_at = datetime('now')
+				WHERE id = ?`,
+				p.PromptName, p.PromptType, p.Template, p.FunctionType, p.OrderIndex, id); err != nil {
+				return fmt.Errorf("repair legacy prompt %s: %w", p.PromptKey, err)
 			}
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations (name) VALUES ('legacy_prompts_cleanup_v2')`); err != nil {

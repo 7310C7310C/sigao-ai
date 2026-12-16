@@ -191,6 +191,12 @@ func TestMigrateLegacyPromptRowsOnceAndDropSets(t *testing.T) {
 	check("system_default_zh_initial", "你是一位精通天主教教理和思高圣经的灵修导师。", 0)
 	check("summary_zh_initial", "你是一位精通天主教教理和思高圣经（中国译本）的灵修导师。", 0)
 	check("prayer_zh_initial", "你是一位精通天主教教理和思高圣经（中国译本）的灵修导师。", 0)
+	// A second migrate (service startup/build) must not strip the preserved
+	// original full function templates back to body-only versions.
+	if err := Migrate(context.Background(), sqlDB); err != nil {
+		t.Fatalf("second migrate before deletion: %v", err)
+	}
+	check("summary_zh_initial", "你是一位精通天主教教理和思高圣经（中国译本）的灵修导师。", 0)
 	// The intermediate split variant must not exist.
 	var originalN int
 	if err := sqlDB.QueryRow(`SELECT COUNT(*) FROM ai_prompts WHERE prompt_key LIKE '%\_original' ESCAPE '\'`).Scan(&originalN); err != nil {
@@ -226,6 +232,12 @@ func TestMigrateCleansIntermediateOriginalPrompts(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// Simulate the v1 state where initial rows had been stripped to body-only.
+	for _, fn := range []string{"summary", "history", "saints", "prayer"} {
+		if _, err := sqlDB.Exec(`UPDATE ai_prompts SET prompt_template = 'body-only ' || ? || ' {verses}' WHERE prompt_key = ?`, fn, fn+"_zh_initial"); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := Migrate(context.Background(), sqlDB); err != nil {
 		t.Fatalf("migrate cleanup: %v", err)
 	}
@@ -235,6 +247,15 @@ func TestMigrateCleansIntermediateOriginalPrompts(t *testing.T) {
 	}
 	if n != 0 {
 		t.Errorf("cleanup v2 left intermediate rows: %d", n)
+	}
+	for _, fn := range []string{"summary", "history", "saints", "prayer"} {
+		var tmpl string
+		if err := sqlDB.QueryRow(`SELECT prompt_template FROM ai_prompts WHERE prompt_key = ?`, fn+"_zh_initial").Scan(&tmpl); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(tmpl, "你是一位精通天主教教理和思高圣经（中国译本）的灵修导师。") {
+			t.Errorf("cleanup v2 did not repair %s_zh_initial: %q", fn, tmpl[:min(len(tmpl), 60)])
+		}
 	}
 }
 

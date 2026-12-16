@@ -150,13 +150,19 @@ func migratePromptDefaults(ctx context.Context, sqlDB *sql.DB) error {
 		if err := rows.Scan(&id, &key, &template); err != nil {
 			return fmt.Errorf("scan function prompt: %w", err)
 		}
+		want, isDefault := desired[key]
+		if !isDefault {
+			// Preserve user/custom prompts (including preserved original variants)
+			// exactly as stored; this migration only upgrades the default prompts.
+			continue
+		}
 		norm := normalizePromptText(template)
 		body := norm
 		if strings.HasPrefix(norm, legacySharedSystemPrompt) {
 			body = strings.TrimSpace(strings.TrimPrefix(norm, legacySharedSystemPrompt))
 		}
 		next := body
-		if want, ok := desired[key]; ok && body == legacyDefaultFunctionBodies[key] {
+		if body == legacyDefaultFunctionBodies[key] {
 			next = normalizePromptText(want.PromptTemplate)
 		}
 		if next != norm {
