@@ -452,7 +452,23 @@
     if (copyBtn) {
       copyBtn.addEventListener('click', function () {
         if (!contentEl) return;
-        var text = (contentEl.innerText || contentEl.textContent || '').trim();
+        var clone = contentEl.cloneNode(true);
+        var cleanNodes = clone.querySelectorAll('.ai-disclaimer, .ai-refs, sup.ref, .ref');
+        for (var ci = 0; ci < cleanNodes.length; ci++) {
+          if (cleanNodes[ci].parentNode) cleanNodes[ci].parentNode.removeChild(cleanNodes[ci]);
+        }
+        var holder = document.createElement('div');
+        holder.style.position = 'fixed';
+        holder.style.left = '-9999px';
+        holder.style.top = '0';
+        holder.style.whiteSpace = 'pre-wrap';
+        holder.appendChild(clone);
+        document.body.appendChild(holder);
+        var text = (holder.innerText || clone.textContent || '');
+        document.body.removeChild(holder);
+        text = text.replace(/\[\^[0-9]+\]/g, '').split('\n').map(function (line) {
+          return line.replace(/[ \t]+$/g, '');
+        }).join('\n').replace(/[ \t]+([，。、；：！？）】》])/g, '$1').replace(/([（【《])[ \t]+/g, '$1').replace(/[ \t]{2,}/g, ' ').replace(/\n{3,}/g, '\n\n').replace(/^\s+|\s+$/g, '');
         if (!text) return;
         function done() {
           copyBtn.textContent = '已复制';
