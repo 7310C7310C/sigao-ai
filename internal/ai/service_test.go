@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"math"
 	"net/http"
@@ -1568,6 +1569,28 @@ func TestEnsureAnswerOpening(t *testing.T) {
 	}
 	if got := EnsureAnswerOpening(""); got != FixedAnswerOpening {
 		t.Errorf("empty answer opening = %q", got)
+	}
+}
+
+func TestRenderAnswerHTMLDisclaimerStyle(t *testing.T) {
+	out := RenderAnswerHTML("## 标题\n\n正文内容。[^1]", 1)
+	wantOpening := `<p class="ai-disclaimer">` + html.EscapeString(FixedAnswerOpening) + `</p>`
+	if !strings.HasPrefix(out, wantOpening) {
+		t.Errorf("disclaimer not rendered as styled first element: %q", out)
+	}
+	if strings.Count(out, FixedAnswerOpening) != 1 {
+		t.Errorf("fixed opening should appear once, got %q", out)
+	}
+	if !strings.Contains(out, "<h2>标题</h2>") || !strings.Contains(out, `href="#cite-1"`) {
+		t.Errorf("answer body missing or markers not rendered: %q", out)
+	}
+	if strings.Contains(out, "<p>"+FixedAnswerOpening) {
+		t.Errorf("fixed opening rendered as plain body paragraph: %q", out)
+	}
+	// Empty answer still yields one styled disclaimer.
+	empty := RenderAnswerHTML("", 0)
+	if empty != wantOpening {
+		t.Errorf("empty answer = %q want %q", empty, wantOpening)
 	}
 }
 

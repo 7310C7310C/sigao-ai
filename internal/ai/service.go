@@ -235,7 +235,7 @@ func (s *Service) Generate(ctx context.Context, bookID int64, chapter int, funct
 				// Re-render cached Markdown so renderer fixes apply to older rows
 				// (and stored HTML can never lag behind the current sanitizer).
 				cachedMD := StripFootnoteDefinitions(cached.ContentMD)
-				contentHTML := RenderMarkdown(EnsureAnswerOpening(cachedMD), len(citations)) + RenderCitationsHTML(cachedMD, citations)
+				contentHTML := RenderAnswerHTML(cachedMD, len(citations)) + RenderCitationsHTML(cachedMD, citations)
 				return &Result{
 					ID:          cached.ID,
 					ContentMD:   cachedMD,
@@ -433,7 +433,7 @@ func (s *Service) runGeneration(ctx context.Context, p generationParams, onDelta
 	if citations == nil {
 		citations = []model.Citation{}
 	}
-	contentHTML := RenderMarkdown(EnsureAnswerOpening(cleanedMD), len(citations)) + RenderCitationsHTML(cleanedMD, citations)
+	contentHTML := RenderAnswerHTML(cleanedMD, len(citations)) + RenderCitationsHTML(cleanedMD, citations)
 
 	row := &model.AIResponse{
 		BookID:          p.bookID,

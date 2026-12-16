@@ -95,6 +95,7 @@ code{font-family:var(--mono);font-size:.84em}
 .prose :is(h1,h2,h3,h4){margin:1em 0 .4em;line-height:1.4;font-size:1.05rem}
 .prose :is(ul,ol){padding-left:1.4em}
 .prose blockquote{padding:.5rem .8rem;border-left:3px solid var(--warn);background:var(--paper);color:var(--ink-soft)}
+.prose .ai-disclaimer{margin:0 0 .9rem;padding:.4rem .65rem;border-left:2px solid var(--line);border-radius:0 8px 8px 0;background:var(--paper);font-family:var(--sans);font-size:.78rem;line-height:1.65;color:var(--muted)}
 .prose a{color:var(--accent);word-break:break-word}
 .citations{margin:.3rem 0 0;padding-left:1.25em;font-size:.85rem;line-height:1.7}
 .citation{margin:.5rem 0;color:var(--ink-soft)}

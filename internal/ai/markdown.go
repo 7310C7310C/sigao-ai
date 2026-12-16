@@ -313,3 +313,19 @@ func EnsureAnswerOpening(md string) string {
 	}
 	return FixedAnswerOpening + "\n\n" + s
 }
+
+// RenderAnswerHTML renders an AI answer with the fixed disclaimer as a muted
+// note instead of a normal body paragraph, so it does not compete with the
+// answer content.
+func RenderAnswerHTML(md string, citationCount int) string {
+	ensured := EnsureAnswerOpening(md)
+	body := strings.TrimSpace(strings.TrimPrefix(ensured, FixedAnswerOpening))
+	var b strings.Builder
+	b.WriteString(`<p class="ai-disclaimer">`)
+	b.WriteString(html.EscapeString(FixedAnswerOpening))
+	b.WriteString(`</p>`)
+	if body != "" {
+		b.WriteString(RenderMarkdown(body, citationCount))
+	}
+	return b.String()
+}
