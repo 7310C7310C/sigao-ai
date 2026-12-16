@@ -47,6 +47,17 @@
     storageSet(key, JSON.stringify(value));
   }
 
+  function supportsSystemTheme() {
+    try {
+      var mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+      return !!(mq && typeof mq.matches === 'boolean' && mq.media && mq.media !== 'not all' && mq.media.indexOf('prefers-color-scheme') !== -1);
+    } catch (e) { return false; }
+  }
+  function systemPrefersDark() {
+    if (!supportsSystemTheme()) return false;
+    try { return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches); } catch (e) { return false; }
+  }
+
   function toPositiveInt(value) {
     var n = typeof value === 'number' ? value : parseInt(value, 10);
     return isFinite(n) && n > 0 ? Math.floor(n) : 0;
@@ -150,11 +161,11 @@
       var t = storageGet(THEME_KEY);
       return t === 'dark' || t === 'light' || t === 'auto' ? t : 'auto';
     }
-    function prefersDark() {
-      try { return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches); } catch (e) { return false; }
-    }
     function resolveTheme(mode) {
-      if (mode === 'auto') return prefersDark() ? 'dark' : 'light';
+      if (mode === 'auto') {
+        if (!supportsSystemTheme()) return 'light';
+        return systemPrefersDark() ? 'dark' : 'light';
+      }
       return mode === 'dark' ? 'dark' : 'light';
     }
     function applyFont(size) {
@@ -177,9 +188,14 @@
       if (meta) meta.setAttribute('content', resolved === 'dark' ? '#121212' : '#f8f2ea');
     }
 
+    var autoThemeBtn = panel ? panel.querySelector('[data-action="theme"][data-theme="auto"]') : null;
+    var supportsAuto = supportsSystemTheme();
+    if (autoThemeBtn) autoThemeBtn.hidden = !supportsAuto;
+    var initialTheme = readThemeMode();
+    if (initialTheme === 'auto' && !supportsAuto) initialTheme = 'light';
     applyFont(readFont());
-    applyTheme(readThemeMode());
-    if (window.matchMedia) {
+    applyTheme(initialTheme);
+    if (window.matchMedia && supportsAuto) {
       try {
         var mq = window.matchMedia('(prefers-color-scheme: dark)');
         var onScheme = function () { if (readThemeMode() === 'auto') applyTheme('auto'); };
@@ -232,6 +248,7 @@
         }
       } else if (action === 'theme') {
         var theme = btn.getAttribute('data-theme');
+        if (theme === 'auto' && !supportsSystemTheme()) theme = 'light';
         if (theme === 'light' || theme === 'dark' || theme === 'auto') {
           storageSet(THEME_KEY, theme);
           applyTheme(theme);
@@ -673,22 +690,6 @@
       });
       jumpWrap.hidden = false;
     }
-    var copyBtn = document.getElementById('copy-chapter');
-    if (copyBtn) {
-      copyBtn.addEventListener('click', function () {
-        var lines = [];
-        toArray(document.querySelectorAll('.chapter-text .verse')).forEach(function (v) {
-          var vt = v.querySelector('.vt');
-          if (!vt) return;
-          var text = vt.textContent.trim();
-          if (!text) return;
-          var vn = v.querySelector('.vn');
-          lines.push(vn ? vn.textContent.trim() + ' ' + text : text);
-        });
-        var out = bookName + ' 第 ' + chapter + ' 章\n\n' + lines.join('\n');
-        copyText(out).then(function () { setStatus('已复制本章'); }, function () { setStatus('复制失败，请手动选择经文'); });
-      });
-    }
     var shareBtn = document.getElementById('share-chapter');
     if (shareBtn) {
       shareBtn.addEventListener('click', function () {
@@ -861,7 +862,7 @@
     });
   }
 
-  /* ---------- Lazy next-chapter prefetch ---------- */
+  /* ---------- Next-chapter prefetch ---------- */
   function initLazyPrefetch() {
     var root = document.querySelector('main[data-book-slug][data-chapter]');
     if (!root) return;
@@ -874,8 +875,19 @@
       var link = document.createElement('link');
       link.rel = 'prefetch';
       link.href = nextUrl;
+      link.as = 'document';
       document.head.appendChild(link);
     }
+    function schedule() {
+      if (navigator.connection && navigator.connection.saveData) return;
+      if (window.requestIdleCallback) {
+        window.requestIdleCallback(prefetch, { timeout: 1200 });
+      } else {
+        setTimeout(prefetch, 600);
+      }
+    }
+    if (document.readyState === 'complete') schedule();
+    else window.addEventListener('load', schedule, { once: true });
     var nextLinks = document.querySelectorAll('.chapter-nav a[rel="next"], .chapter-nav a.nav-next');
     for (var i = 0; i < nextLinks.length; i++) {
       nextLinks[i].addEventListener('mouseenter', prefetch, { once: true });
