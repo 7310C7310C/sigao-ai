@@ -47,7 +47,17 @@
     storageSet(key, JSON.stringify(value));
   }
 
+  function isAndroidWebViewUA() {
+    try {
+      var ua = (navigator && navigator.userAgent) || '';
+      if (!/Android/i.test(ua)) return false;
+      // Android WebView/Via-based browsers report activity theme rather than
+      // system theme and often stay light even when the system is dark.
+      return /[; ]wv\)/i.test(ua) || /\bVersion\/4\.0\b/i.test(ua) || /\bVia\b/i.test(ua);
+    } catch (e) { return false; }
+  }
   function supportsSystemTheme() {
+    if (isAndroidWebViewUA()) return false;
     try {
       var mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
       return !!(mq && typeof mq.matches === 'boolean' && mq.media && mq.media !== 'not all' && mq.media.indexOf('prefers-color-scheme') !== -1);
