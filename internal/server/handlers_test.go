@@ -543,36 +543,3 @@ func activeCtxID(t *testing.T, env *handlerTestEnv, name string) int64 {
 	t.Fatalf("prompt %q not found", name)
 	return 0
 }
-
-func TestAdminPromptSetApply(t *testing.T) {
-	env := newHandlerTestEnv(t)
-	session, csrf := loginHandlerTestAdmin(t, env)
-	cookies := []*http.Cookie{session}
-	ctx := context.Background()
-	sets, err := env.st.PromptSets(ctx)
-	if err != nil || len(sets) < 3 {
-		t.Fatalf("prompt sets not seeded: n=%d err=%v", len(sets), err)
-	}
-	// Lean defaults are active initially; list should mark the lean set current.
-	list := env.do(http.MethodGet, "https://sigao.app/admin/prompts", nil, cookies, "")
-	if !strings.Contains(list.Body.String(), "提示词套组") || !strings.Contains(list.Body.String(), "原版提示词") {
-		t.Fatal("admin prompt page missing prompt sets")
-	}
-	form := url.Values{"csrf": {csrf}}
-	rec := env.do(http.MethodPost, "https://sigao.app/admin/prompt-sets/original_zh/activate", strings.NewReader(form.Encode()), cookies, "application/x-www-form-urlencoded")
-	if rec.Code != http.StatusSeeOther {
-		t.Fatalf("apply original set status=%d body=%s", rec.Code, rec.Body.String())
-	}
-	summary, _ := env.st.FunctionPrompt(ctx, "summary", "zh")
-	if summary == nil || !strings.HasPrefix(summary.Template, "三百字以下总结以下经文") {
-		t.Fatalf("original set not active: %+v", summary)
-	}
-	rec = env.do(http.MethodPost, "https://sigao.app/admin/prompt-sets/lean_zh/activate", strings.NewReader(form.Encode()), cookies, "application/x-www-form-urlencoded")
-	if rec.Code != http.StatusSeeOther {
-		t.Fatalf("apply lean set status=%d", rec.Code)
-	}
-	summary, _ = env.st.FunctionPrompt(ctx, "summary", "zh")
-	if summary == nil || !strings.HasPrefix(summary.Template, "请用 2 至 3 段概括以下经文") {
-		t.Fatalf("lean set not active after restore: %+v", summary)
-	}
-}

@@ -153,3 +153,66 @@ func TestMigrateCurrentDefaultPromptsToLean(t *testing.T) {
 		t.Errorf("custom prompt overwritten: %q", custom)
 	}
 }
+
+func TestMigrateLegacyPromptRowsOnceAndDropSets(t *testing.T) {
+	sqlDB, err := Open(filepath.Join(t.TempDir(), "legacy-prompts.db"))
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	defer sqlDB.Close()
+	// Simulate an installation that still has the temporary prompt-sets table.
+	if _, err := sqlDB.Exec(`CREATE TABLE ai_prompt_sets (id INTEGER PRIMARY KEY, set_key TEXT)`); err != nil {
+		t.Fatalf("create old sets table: %v", err)
+	}
+	if err := Migrate(context.Background(), sqlDB); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	var tableN int
+	if err := sqlDB.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='ai_prompt_sets'`).Scan(&tableN); err != nil {
+		t.Fatal(err)
+	}
+	if tableN != 0 {
+		t.Error("old ai_prompt_sets table was not dropped")
+	}
+	check := func(key, wantPrefix string, wantActive int) {
+		t.Helper()
+		var name, tmpl string
+		var active int
+		if err := sqlDB.QueryRow(`SELECT prompt_name, prompt_template, is_active FROM ai_prompts WHERE prompt_key = ?`, key).Scan(&name, &tmpl, &active); err != nil {
+			t.Fatalf("legacy prompt %s missing: %v", key, err)
+		}
+		if active != wantActive {
+			t.Errorf("%s active=%d, want %d", key, active, wantActive)
+		}
+		if !strings.HasPrefix(tmpl, wantPrefix) {
+			t.Errorf("%s template prefix mismatch: %q", key, tmpl[:min(len(tmpl), 60)])
+		}
+	}
+	check("system_default_zh_original", "你是一位精通天主教教理和思高圣经（中国译本）的灵修导师。", 0)
+	check("system_default_zh_initial", "你是一位精通天主教教理和思高圣经的灵修导师。", 0)
+	check("summary_zh_original", "三百字以下总结以下经文", 0)
+	check("summary_zh_initial", "你是一位精通天主教教理和思高圣经（中国译本）的灵修导师。", 0)
+	check("history_zh_original", "请介绍以下经文的历史背景", 0)
+	check("prayer_zh_initial", "你是一位精通天主教教理和思高圣经（中国译本）的灵修导师。", 0)
+	// Deleted legacy prompt must stay deleted after a restart/migrate (marker).
+	if _, err := sqlDB.Exec(`DELETE FROM ai_prompts WHERE prompt_key = 'summary_zh_original'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(context.Background(), sqlDB); err != nil {
+		t.Fatalf("second migrate: %v", err)
+	}
+	var n int
+	if err := sqlDB.QueryRow(`SELECT COUNT(*) FROM ai_prompts WHERE prompt_key = 'summary_zh_original'`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 0 {
+		t.Error("legacy prompt was resurrected after deletion")
+	}
+}
+
+func min(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}

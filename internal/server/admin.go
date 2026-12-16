@@ -347,32 +347,12 @@ func (s *Server) handleAdminPrompts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var sys, fn []model.Prompt
-	activeSystem := ""
-	activeFn := map[string]string{}
 	for _, p := range prompts {
 		if p.Type == "system" {
 			sys = append(sys, p)
-			if p.IsActive {
-				activeSystem = normalizePromptText(p.Template)
-			}
 		} else {
 			fn = append(fn, p)
-			if p.IsActive {
-				activeFn[p.FunctionType] = normalizePromptText(p.Template)
-			}
 		}
-	}
-	sets, err := s.st.PromptSets(r.Context())
-	if err != nil {
-		log.Printf("[error] list prompt sets: %v", err)
-		sets = nil
-	}
-	for i := range sets {
-		sets[i].Active = normalizePromptText(sets[i].SystemTemplate) == activeSystem &&
-			normalizePromptText(sets[i].SummaryTemplate) == activeFn["summary"] &&
-			normalizePromptText(sets[i].HistoryTemplate) == activeFn["history"] &&
-			normalizePromptText(sets[i].SaintsTemplate) == activeFn["saints"] &&
-			normalizePromptText(sets[i].PrayerTemplate) == activeFn["prayer"]
 	}
 	groups := []render.AdminPromptGroup{
 		{Key: "summary", Name: model.FunctionName("summary")},
@@ -397,7 +377,6 @@ func (s *Server) handleAdminPrompts(w http.ResponseWriter, r *http.Request) {
 	data := render.AdminPromptsPage{
 		AdminBase:       s.adminBase(r, "prompts", w),
 		Title:           "提示词管理",
-		PromptSets:      sets,
 		SystemPrompts:   sys,
 		FunctionPrompts: fn,
 		FunctionGroups:  groups,
@@ -644,36 +623,6 @@ func (s *Server) handleAdminPromptDelete(w http.ResponseWriter, r *http.Request)
 	}
 	s.st.Audit(r.Context(), "prompt_delete", "id="+strconv.FormatInt(id, 10), requestIP(r))
 	s.setFlash(w, r, "提示词已删除", "success")
-	http.Redirect(w, r, "/admin/prompts", http.StatusSeeOther)
-}
-
-func normalizePromptText(s string) string {
-	return strings.ReplaceAll(s, "\r\n", "\n")
-}
-
-func (s *Server) handleAdminPromptSetActivate(w http.ResponseWriter, r *http.Request) {
-	key := strings.TrimSpace(r.PathValue("key"))
-	if key == "" {
-		http.NotFound(w, r)
-		return
-	}
-	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
-	if err := r.ParseForm(); err != nil || !s.checkCSRF(r) {
-		http.Error(w, "CSRF 校验失败", http.StatusForbidden)
-		return
-	}
-	set, err := s.st.ApplyPromptSet(r.Context(), key)
-	if errors.Is(err, store.ErrNotFound) {
-		http.NotFound(w, r)
-		return
-	}
-	if err != nil {
-		log.Printf("[error] apply prompt set %s: %v", key, err)
-		http.Error(w, "套用失败", http.StatusInternalServerError)
-		return
-	}
-	s.st.Audit(r.Context(), "prompt_set_activate", "key="+key, requestIP(r))
-	s.setFlash(w, r, "已整套选用提示词："+set.Name, "success")
 	http.Redirect(w, r, "/admin/prompts", http.StatusSeeOther)
 }
 

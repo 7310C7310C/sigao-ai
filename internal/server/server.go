@@ -104,7 +104,6 @@ func (s *Server) Handler() http.Handler {
 	admin.HandleFunc("POST /admin/prompts/{id}/toggle", s.handleAdminPromptToggle)
 	admin.HandleFunc("POST /admin/prompts/{id}/activate", s.handleAdminPromptActivate)
 	admin.HandleFunc("POST /admin/prompts/{id}/delete", s.handleAdminPromptDelete)
-	admin.HandleFunc("POST /admin/prompt-sets/{key}/activate", s.handleAdminPromptSetActivate)
 	admin.HandleFunc("GET /admin/ai-results", s.handleAdminResults)
 	admin.HandleFunc("GET /admin/ai-results/{id}", s.handleAdminResultDetail)
 	admin.HandleFunc("GET /admin/ai-results/{id}/raw", s.handleAdminResultRaw)

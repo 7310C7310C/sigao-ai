@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/7310C7310C/sigao-ai/internal/db"
@@ -100,67 +99,5 @@ func TestPromptCRUDAndSelection(t *testing.T) {
 	}
 	if _, err := st.FunctionPrompt(ctx, "summary", "zh"); err != nil {
 		t.Errorf("last prompt should remain active: %v", err)
-	}
-}
-
-func TestPromptSetsApplyAndPreserveCustom(t *testing.T) {
-	st := newPromptTestStore(t)
-	ctx := context.Background()
-	sets, err := st.PromptSets(ctx)
-	if err != nil {
-		t.Fatalf("list prompt sets: %v", err)
-	}
-	byKey := map[string]string{}
-	for _, s := range sets {
-		byKey[s.Key] = s.Name
-	}
-	for _, key := range []string{"initial_zh", "original_zh", "lean_zh"} {
-		if _, ok := byKey[key]; !ok {
-			t.Errorf("missing seeded prompt set %s", key)
-		}
-	}
-	customID, err := st.CreateFunctionPrompt(ctx, "summary", "自定义总结", "自定义模板：\n\n{verses}", true)
-	if err != nil {
-		t.Fatalf("create custom: %v", err)
-	}
-	// Switch to original (pre-lean) set.
-	if _, err := st.ApplyPromptSet(ctx, "original_zh"); err != nil {
-		t.Fatalf("apply original: %v", err)
-	}
-	sys, err := st.SystemPrompt(ctx, "zh")
-	if err != nil || !strings.Contains(sys.Template, "你的回答的开头总是") {
-		t.Errorf("original system prompt not active: %+v err=%v", sys, err)
-	}
-	summary, err := st.FunctionPrompt(ctx, "summary", "zh")
-	if err != nil || !strings.HasPrefix(summary.Template, "三百字以下总结以下经文") {
-		t.Errorf("original summary prompt not active: %+v err=%v", summary, err)
-	}
-	custom, err := st.PromptByID(ctx, customID)
-	if err != nil || custom.IsActive {
-		t.Errorf("custom prompt should remain stored but inactive: %+v err=%v", custom, err)
-	}
-	// Switch to initial original (full duplicated prompts) set.
-	if _, err := st.ApplyPromptSet(ctx, "initial_zh"); err != nil {
-		t.Fatalf("apply initial: %v", err)
-	}
-	sys, _ = st.SystemPrompt(ctx, "zh")
-	if sys == nil || strings.TrimSpace(sys.Template) != "你是一位精通天主教教理和思高圣经的灵修导师。" {
-		t.Errorf("initial system prompt mismatch: %+v", sys)
-	}
-	summary, _ = st.FunctionPrompt(ctx, "summary", "zh")
-	if summary == nil || !strings.Contains(summary.Template, "1. 你的回答的开头总是") {
-		t.Errorf("initial summary prompt mismatch: %+v", summary)
-	}
-	// Switch back to lean.
-	if _, err := st.ApplyPromptSet(ctx, "lean_zh"); err != nil {
-		t.Fatalf("apply lean: %v", err)
-	}
-	summary, _ = st.FunctionPrompt(ctx, "summary", "zh")
-	if summary == nil || !strings.HasPrefix(summary.Template, "请用 2 至 3 段概括以下经文") {
-		t.Errorf("lean summary prompt not active: %+v", summary)
-	}
-	// Applying an unknown set returns ErrNotFound.
-	if _, err := st.ApplyPromptSet(ctx, "missing"); !errors.Is(err, ErrNotFound) {
-		t.Errorf("missing set err = %v, want ErrNotFound", err)
 	}
 }

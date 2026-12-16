@@ -140,18 +140,3 @@ func (p Prompt) FunctionLabel() string {
 	}
 	return FunctionName(p.FunctionType)
 }
-
-// PromptSet is a named snapshot of the system prompt and four function prompts.
-type PromptSet struct {
-	ID              int64     `json:"id"`
-	Key             string    `json:"set_key"`
-	Name            string    `json:"set_name"`
-	SystemTemplate  string    `json:"system_template"`
-	SummaryTemplate string    `json:"summary_template"`
-	HistoryTemplate string    `json:"history_template"`
-	SaintsTemplate  string    `json:"saints_template"`
-	PrayerTemplate  string    `json:"prayer_template"`
-	Active          bool      `json:"active,omitempty"`
-	CreatedAt       time.Time `json:"created_at"`
-	UpdatedAt       time.Time `json:"updated_at"`
-}

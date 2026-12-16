@@ -49,7 +49,7 @@ func Migrate(ctx context.Context, sqlDB *sql.DB) error {
 	if err := migratePromptDefaults(ctx, sqlDB); err != nil {
 		return err
 	}
-	return seedDefaultPromptSets(ctx, sqlDB)
+	return migrateLegacyPrompts(ctx, sqlDB)
 }
 
 func seedPrompts(ctx context.Context, sqlDB *sql.DB) error {
@@ -163,16 +163,8 @@ var schemaStatements = []string{
 		detail TEXT NOT NULL DEFAULT '',
 		ip TEXT NOT NULL DEFAULT ''
 	)`,
-	`CREATE TABLE IF NOT EXISTS ai_prompt_sets (
-		id INTEGER PRIMARY KEY AUTOINCREMENT,
-		set_key TEXT NOT NULL UNIQUE,
-		set_name TEXT NOT NULL,
-		system_template TEXT NOT NULL,
-		summary_template TEXT NOT NULL,
-		history_template TEXT NOT NULL,
-		saints_template TEXT NOT NULL,
-		prayer_template TEXT NOT NULL,
-		created_at TEXT NOT NULL DEFAULT (datetime('now')),
-		updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+	`CREATE TABLE IF NOT EXISTS schema_migrations (
+		name TEXT PRIMARY KEY,
+		applied_at TEXT NOT NULL DEFAULT (datetime('now'))
 	)`,
 }
