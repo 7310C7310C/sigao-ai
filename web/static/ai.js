@@ -41,7 +41,6 @@
     var pendingEl = document.getElementById('ai-pending');
     var errorEl = document.getElementById('ai-error');
     var regenBtn = panel.querySelector('.ai-regenerate');
-    var copyBtn = panel.querySelector('.ai-copy');
     var citationNote = document.getElementById('ai-citation-note');
 
     var bookId = parseInt(root.getAttribute('data-book-id'), 10);
@@ -121,7 +120,6 @@
       if (contentEl) { contentEl.hidden = true; contentEl.innerHTML = ''; }
       if (pendingEl) { pendingEl.hidden = true; pendingEl.textContent = ''; }
       if (regenBtn) regenBtn.hidden = true;
-      if (copyBtn) { copyBtn.hidden = true; copyBtn.textContent = '复制回答'; }
       setCitationNote('', false);
       focusContent();
     }
@@ -135,7 +133,6 @@
         contentEl.hidden = false;
       }
       if (regenBtn && lastFn) regenBtn.hidden = false;
-      if (copyBtn) copyBtn.hidden = !out;
       if (lastFn && out) resultCache[lastFn] = out;
       setCitationNote(out, !!out);
       activeFn = null;
@@ -160,7 +157,6 @@
         contentEl.hidden = !html;
       }
       if (regenBtn && lastFn) regenBtn.hidden = false;
-      if (copyBtn) copyBtn.hidden = !html;
       setCitationNote(html, !!html);
       activeFn = null;
       controller = null;
@@ -447,51 +443,6 @@
       regenBtn.addEventListener('click', function () {
         if (!lastFn) return;
         generate(true);
-      });
-    }
-    if (copyBtn) {
-      copyBtn.addEventListener('click', function () {
-        if (!contentEl) return;
-        var clone = contentEl.cloneNode(true);
-        var cleanNodes = clone.querySelectorAll('.ai-disclaimer, .ai-refs, sup.ref, .ref');
-        for (var ci = 0; ci < cleanNodes.length; ci++) {
-          if (cleanNodes[ci].parentNode) cleanNodes[ci].parentNode.removeChild(cleanNodes[ci]);
-        }
-        var holder = document.createElement('div');
-        holder.style.position = 'fixed';
-        holder.style.left = '-9999px';
-        holder.style.top = '0';
-        holder.style.whiteSpace = 'pre-wrap';
-        holder.appendChild(clone);
-        document.body.appendChild(holder);
-        var text = (holder.innerText || clone.textContent || '');
-        document.body.removeChild(holder);
-        text = text.replace(/\[\^[0-9]+\]/g, '').split('\n').map(function (line) {
-          return line.replace(/[ \t]+$/g, '');
-        }).join('\n').replace(/[ \t]+([，。、；：！？）】》])/g, '$1').replace(/([（【《])[ \t]+/g, '$1').replace(/[ \t]{2,}/g, ' ').replace(/\n{3,}/g, '\n\n').replace(/^\s+|\s+$/g, '');
-        if (!text) return;
-        function done() {
-          copyBtn.textContent = '已复制';
-          setTimeout(function () { copyBtn.textContent = '复制回答'; }, 1800);
-        }
-        function fallback() {
-          var ta = document.createElement('textarea');
-          ta.value = text;
-          ta.setAttribute('readonly', '');
-          ta.style.position = 'fixed';
-          ta.style.opacity = '0';
-          document.body.appendChild(ta);
-          ta.select();
-          var ok = false;
-          try { ok = document.execCommand('copy'); } catch (e) {}
-          document.body.removeChild(ta);
-          if (ok) done();
-        }
-        if (navigator.clipboard && window.isSecureContext) {
-          navigator.clipboard.writeText(text).then(done, fallback);
-        } else {
-          fallback();
-        }
       });
     }
     if (closeBtn) {

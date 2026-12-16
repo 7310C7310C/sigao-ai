@@ -356,10 +356,13 @@ func TestPublicHeadSEOAndAssets(t *testing.T) {
 		t.Error("book page missing intro or local search form")
 	}
 	chapterHTML, _ := r.RenderBytes("chapter.html", render.ChapterPage{Site: site, Title: "章", Book: book, Chapter: 1, Verses: []model.Verse{{LineIndex: 1, VerseRef: "1", Text: "起初"}}})
-	for _, want := range []string{`id="share-chapter"`, `id="chapter-jump"`, `id="ai-citation-note"`, `class="ai-copy btn btn-ghost"`, `data-chapter-count="50"`} {
+	for _, want := range []string{`id="share-chapter"`, `id="chapter-jump"`, `id="ai-citation-note"`, `data-chapter-count="50"`} {
 		if !strings.Contains(string(chapterHTML), want) {
 			t.Errorf("chapter page missing %q", want)
 		}
+	}
+	if strings.Contains(string(chapterHTML), "ai-copy") {
+		t.Error("chapter page should not contain removed AI copy button")
 	}
 	// Admin pages must keep noindex.
 	base := render.AdminBase{Site: site, AdminUser: "admin", CSRF: "tok", LoggedIn: true}
