@@ -204,7 +204,7 @@ ul.recent-list{list-style:none;padding:0;display:flex;flex-direction:column;gap:
 .verse-bookmark{opacity:.58;}
 .chapter-nav .nav-label{max-width:9.5em;}
 }
-@media (min-width:640px){.reading-cards{grid-template-columns:repeat(3,minmax(0,1fr));}
+@media (min-width:640px){.reading-cards{grid-template-columns:1fr;}.reading-cards[data-count="1"]{grid-template-columns:minmax(0,24rem);justify-content:center;}.reading-cards[data-count="2"]{grid-template-columns:repeat(2,minmax(0,1fr));}.reading-cards[data-count="3"]{grid-template-columns:repeat(3,minmax(0,1fr));}
 .header-inner{padding:.5rem 1.1rem;}
 }
 

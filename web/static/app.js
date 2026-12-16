@@ -423,7 +423,7 @@
     var contCard = document.getElementById('continue-card');
     var recCard = document.getElementById('recent-card');
     var markCard = document.getElementById('bookmark-card');
-    var show = false;
+    var visible = 0;
 
     if (contCard) {
       var prog = getProgress();
@@ -434,7 +434,7 @@
           title: prog.bookName + ' 第 ' + prog.chapter + ' 章',
           meta: '回到上次阅读位置'
         });
-        show = true;
+        visible++;
       } else {
         contCard.hidden = true;
       }
@@ -448,7 +448,7 @@
           title: '共 ' + hist.length + ' 条阅读记录',
           meta: '查看全部记录'
         });
-        show = true;
+        visible++;
       } else {
         recCard.hidden = true;
       }
@@ -462,12 +462,13 @@
           title: '共 ' + marks.length + ' 条收藏',
           meta: '查看收藏经文'
         });
-        show = true;
+        visible++;
       } else {
         markCard.hidden = true;
       }
     }
-    section.hidden = !show;
+    section.dataset.count = String(visible);
+    section.hidden = visible === 0;
   }
 
   function initSearchFilters() {
