@@ -162,7 +162,13 @@ func TestBuilderBuildAndRepublish(t *testing.T) {
 		"assets/app.css",
 		"assets/app.css.gz",
 		"assets/boot.js",
+		"assets/apple-touch-icon.png",
+		"assets/og-image.png",
+		"assets/manifest.webmanifest",
 		"robots.txt",
+		"sitemap.xml",
+		"sw.js",
+		"bookmarks/index.html",
 	} {
 		mustExistBuildFile(t, filepath.Join(currentDir, filepath.FromSlash(rel)))
 	}
@@ -206,6 +212,26 @@ func TestBuilderBuildAndRepublish(t *testing.T) {
 	homeHTML := readBuildTestFile(t, filepath.Join(currentDir, "index.html"))
 	if !strings.Contains(homeHTML, "/book/genesis/") {
 		t.Error("home HTML missing /book/genesis/ link")
+	}
+	if strings.Contains(homeHTML, `name="robots" content="noindex`) {
+		t.Error("public home HTML should be indexable")
+	}
+	robots := readBuildTestFile(t, filepath.Join(currentDir, "robots.txt"))
+	if !strings.Contains(robots, "Allow: /") || !strings.Contains(robots, "Sitemap: https://sigao.app/sitemap.xml") {
+		t.Errorf("robots.txt unexpected: %q", robots)
+	}
+	sitemap := readBuildTestFile(t, filepath.Join(currentDir, "sitemap.xml"))
+	for _, want := range []string{"<urlset", "https://sigao.app/", "https://sigao.app/book/genesis/1/", "https://sigao.app/bookmarks/"} {
+		if !strings.Contains(sitemap, want) {
+			t.Errorf("sitemap missing %q", want)
+		}
+	}
+	if strings.Contains(sitemap, "404") {
+		t.Error("sitemap should not include 404 page")
+	}
+	bookHTML := readBuildTestFile(t, filepath.Join(currentDir, "book", "genesis", "index.html"))
+	if !strings.Contains(bookHTML, "本卷导读") || !strings.Contains(bookHTML, "创造、原罪、应许与盟约") {
+		t.Error("book page missing curated intro")
 	}
 	if strings.Contains(homeHTML, "{{") {
 		t.Error("home HTML contains unrendered template action {{")

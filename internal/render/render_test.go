@@ -36,16 +36,19 @@ func TestRenderAllTemplates(t *testing.T) {
 		"search.html": render.SearchPage{Site: site, Title: "搜索", Canonical: site.URL + "/search", Query: "玛窦", Books: []render.SearchBookHit{{ID: 1, Slug: "matthew", Name: "玛窦福音"}},
 			Verses: []render.SearchVerseHit{{BookID: 1, BookSlug: "matthew", BookName: "玛窦福音", Chapter: 1, VerseRef: "1", LineIndex: 1, Parts: []render.HighlightPart{{Text: "玛窦", Match: true}, {Text: "福音"}}}},
 			Total:  1, Page: 1, PerPage: 50, TotalPages: 1, HasResults: true},
-		"recent.html":            render.RecentPage{Site: site, Title: "最近阅读"},
-		"notfound.html":          render.NotFoundPage{Site: site, Title: "404", Message: "不存在"},
-		"error.html":             render.ErrorPage{Site: site, Title: "500", Message: "错误"},
-		"admin_login.html":       render.AdminLoginPage{Site: site, Title: "登录", CSRF: "tok", Error: "err", Username: "admin"},
-		"admin_dashboard.html":   render.AdminDashboardPage{AdminBase: base, Title: "后台", Stats: model.AIStats{Total: 1}, Usage: model.UsageStats{Day: "2026-12-15", Calls: 1}, BookCount: 73, VerseCount: 35761, PromptCount: 5, CacheCount: 1, BuildLabel: "2026-12-15"},
-		"admin_import.html":      render.AdminImportPage{AdminBase: base, Title: "导入", HasReport: true, Success: true, Message: "ok", Rows: 1, Books: 1, Chapters: 1, Verses: 1, Errors: []string{"e"}, Warnings: []string{"w"}},
-		"admin_prompts.html":     render.AdminPromptsPage{AdminBase: base, Title: "提示词", SystemPrompts: []model.Prompt{prompt}, FunctionPrompts: []model.Prompt{prompt}, FunctionGroups: []render.AdminPromptGroup{{Key: "summary", Name: "经文总结", ActiveName: "经文总结", Prompts: []model.Prompt{prompt}}}},
-		"admin_prompt_edit.html": render.AdminPromptEditPage{AdminBase: base, Title: "编辑", Prompt: &prompt},
-		"admin_results.html":     render.AdminResultsPage{AdminBase: base, Title: "结果", Results: []model.AIResponse{*resp}, Stats: model.AIStats{Total: 1}, Usage: model.UsageStats{}, Total: 1, Page: 1, TotalPages: 1},
-		"admin_result.html":      render.AdminResultPage{AdminBase: base, Title: "详情", Result: resp, ContentHTML: template.HTML("<p>内容</p>"), Citations: []model.Citation{{DocumentTitle: "标题", SourceURL: "https://example.com"}}, RequestPretty: "{}", ResponsePretty: "{}"},
+		"recent.html":               render.RecentPage{Site: site, Title: "最近阅读"},
+		"bookmarks.html":            render.BookmarksPage{Site: site, Title: "我的收藏"},
+		"notfound.html":             render.NotFoundPage{Site: site, Title: "404", Message: "不存在"},
+		"error.html":                render.ErrorPage{Site: site, Title: "500", Message: "错误"},
+		"admin_login.html":          render.AdminLoginPage{Site: site, Title: "登录", CSRF: "tok", Error: "err", Username: "admin"},
+		"admin_dashboard.html":      render.AdminDashboardPage{AdminBase: base, Title: "后台", Stats: model.AIStats{Total: 1}, Usage: model.UsageStats{Day: "2026-12-15", Calls: 1}, BookCount: 73, VerseCount: 35761, PromptCount: 5, CacheCount: 1, BuildLabel: "2026-12-15"},
+		"admin_import.html":         render.AdminImportPage{AdminBase: base, Title: "导入", HasReport: true, Success: true, Message: "ok", Rows: 1, Books: 1, Chapters: 1, Verses: 1, Errors: []string{"e"}, Warnings: []string{"w"}},
+		"admin_prompts.html":        render.AdminPromptsPage{AdminBase: base, Title: "提示词", SystemPrompts: []model.Prompt{prompt}, FunctionPrompts: []model.Prompt{prompt}, FunctionGroups: []render.AdminPromptGroup{{Key: "summary", Name: "经文总结", ActiveName: "经文总结", Prompts: []model.Prompt{prompt}}}},
+		"admin_prompt_edit.html":    render.AdminPromptEditPage{AdminBase: base, Title: "编辑", Prompt: &prompt},
+		"admin_results.html":        render.AdminResultsPage{AdminBase: base, Title: "结果", Results: []model.AIResponse{*resp}, Stats: model.AIStats{Total: 1}, Usage: model.UsageStats{}, Total: 1, Page: 1, TotalPages: 1},
+		"admin_result.html":         render.AdminResultPage{AdminBase: base, Title: "详情", Result: resp, ContentHTML: template.HTML("<p>内容</p>"), Citations: []model.Citation{{DocumentTitle: "标题", SourceURL: "https://example.com"}}, RequestPretty: "{}", ResponsePretty: "{}"},
+		"admin_audit.html":          render.AdminAuditPage{AdminBase: base, Title: "审计日志", Entries: []model.AuditEntry{{ID: 1, Action: "login", Detail: "", IP: "127.0.0.1", At: time.Now()}}, Total: 1, Page: 1, TotalPages: 1},
+		"admin_prompt_preview.html": render.AdminPromptPreviewPage{AdminBase: base, Title: "提示词测试预览", Prompt: &prompt, Books: []model.Book{*book}, SelectedBook: book, SelectedBookSlug: book.Slug, Chapter: 1, ChapterCount: 28, VersesText: "1 亚巴郎之子", SystemText: "系统", CombinedPrompt: "系统\n\n模板", IsSystem: false},
 	}
 	for name, data := range cases {
 		b, err := r.RenderBytes(name, data)
@@ -124,6 +127,11 @@ func TestCSSSubsetPerTemplate(t *testing.T) {
 		"recent.html": {
 			data:    render.RecentPage{Site: site, Title: "最近阅读"},
 			want:    []string{".recent-page", ".recent-item", ".recent-title"},
+			notWant: []string{".testament-title", ".verse .vt"},
+		},
+		"bookmarks.html": {
+			data:    render.BookmarksPage{Site: site, Title: "我的收藏"},
+			want:    []string{".bookmarks-list", ".bookmark-item", ".bookmark-link"},
 			notWant: []string{".testament-title", ".verse .vt"},
 		},
 		"notfound.html": {
@@ -311,5 +319,65 @@ func TestAdminPromptNewTemplate(t *testing.T) {
 		if !strings.Contains(html, want) {
 			t.Errorf("new prompt page missing %q", want)
 		}
+	}
+}
+
+func TestPublicHeadSEOAndAssets(t *testing.T) {
+	r, err := render.New()
+	if err != nil {
+		t.Fatalf("render.New: %v", err)
+	}
+	site := r.Site(&config.Config{SiteURL: "https://sigao.app"})
+	book := &model.Book{ID: 1, Slug: "genesis", Name: "创世纪", Testament: "旧约", Category: "梅瑟五书", ChapterCount: 50}
+	cases := map[string]any{
+		"home.html":      render.HomePage{Site: site, Title: "首页", Canonical: site.URL + "/"},
+		"book.html":      render.BookPage{Site: site, Title: "书", Canonical: site.URL + "/book/genesis/", Book: book, Intro: render.BookIntroFor("genesis")},
+		"chapter.html":   render.ChapterPage{Site: site, Title: "章", Canonical: site.URL + "/book/genesis/1/", Book: book, Chapter: 1},
+		"bookmarks.html": render.BookmarksPage{Site: site, Title: "我的收藏", Canonical: site.URL + "/bookmarks/"},
+	}
+	for name, data := range cases {
+		html, err := r.RenderBytes(name, data)
+		if err != nil {
+			t.Fatalf("render %s: %v", name, err)
+		}
+		s := string(html)
+		if strings.Contains(s, `name="robots" content="noindex`) {
+			t.Errorf("%s: public page still has noindex meta", name)
+		}
+		for _, want := range []string{`rel="manifest"`, `property="og:title"`, `property="og:image"`, `name="sw-version"`} {
+			if !strings.Contains(s, want) {
+				t.Errorf("%s: missing %q", name, want)
+			}
+		}
+	}
+	// Bookmark page and book intro content.
+	bookHTML, _ := r.RenderBytes("book.html", render.BookPage{Site: site, Title: "书", Book: book, Intro: render.BookIntroFor("genesis")})
+	if !strings.Contains(string(bookHTML), "本卷导读") || !strings.Contains(string(bookHTML), "创造、原罪") || !strings.Contains(string(bookHTML), "搜索本卷") {
+		t.Error("book page missing intro or local search form")
+	}
+	chapterHTML, _ := r.RenderBytes("chapter.html", render.ChapterPage{Site: site, Title: "章", Book: book, Chapter: 1, Verses: []model.Verse{{LineIndex: 1, VerseRef: "1", Text: "起初"}}})
+	for _, want := range []string{`id="copy-chapter"`, `id="share-chapter"`, `id="chapter-jump"`, `id="ai-citation-note"`, `class="ai-copy btn btn-ghost"`, `data-chapter-count="50"`} {
+		if !strings.Contains(string(chapterHTML), want) {
+			t.Errorf("chapter page missing %q", want)
+		}
+	}
+	// Admin pages must keep noindex.
+	base := render.AdminBase{Site: site, AdminUser: "admin", CSRF: "tok", LoggedIn: true}
+	adminHTML, _ := r.RenderBytes("admin_login.html", render.AdminLoginPage{Site: site, Title: "登录", CSRF: "tok"})
+	if !strings.Contains(string(adminHTML), `name="robots" content="noindex,nofollow"`) {
+		t.Error("admin login page lost noindex meta")
+	}
+	_ = base
+	if render.BookIntroFor("does-not-exist") != nil {
+		t.Error("unknown book should have no intro")
+	}
+	count := 0
+	for _, slug := range []string{"genesis", "exodus", "matthew", "revelation"} {
+		if render.BookIntroFor(slug) != nil {
+			count++
+		}
+	}
+	if count != 4 {
+		t.Errorf("curated intros present = %d, want 4", count)
 	}
 }

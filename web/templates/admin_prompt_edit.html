@@ -21,7 +21,10 @@
         {{end}}
       </p>
     </div>
-    <a class="btn btn-ghost" href="/admin/prompts">返回列表</a>
+    <div class="head-actions">
+      {{if not .IsNew}}<a class="btn btn-ghost" href="/admin/prompts/{{.Prompt.ID}}/preview">测试预览</a>{{end}}
+      <a class="btn btn-ghost" href="/admin/prompts">返回列表</a>
+    </div>
   </div>
 
   {{if .Error}}

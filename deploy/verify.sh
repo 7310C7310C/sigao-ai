@@ -32,6 +32,21 @@ if [ "$code" = "200" ] && ! grep -q '<script>alert(1)</script>' /tmp/sigao_searc
 code=$(curl -sS -o /tmp/sigao_recent.html -w '%{http_code}' --max-time 10 "$BASE/recent/" || true)
 [ "$code" = "200" ] && ok "recent page" || bad "recent page ($code)"
 
+code=$(curl -sS -o /tmp/sigao_bookmarks.html -w '%{http_code}' --max-time 10 "$BASE/bookmarks/" || true)
+[ "$code" = "200" ] && grep -q '我的收藏' /tmp/sigao_bookmarks.html && ok "bookmarks page" || bad "bookmarks page ($code)"
+
+code=$(curl -sS -o /tmp/sigao_sitemap.xml -w '%{http_code}' --max-time 10 "$BASE/sitemap.xml" || true)
+[ "$code" = "200" ] && grep -q 'https://sigao.app/book/genesis/1/' /tmp/sigao_sitemap.xml && ok "sitemap" || bad "sitemap ($code)"
+
+code=$(curl -sS -o /tmp/sigao_robots.txt -w '%{http_code}' --max-time 10 "$BASE/robots.txt" || true)
+[ "$code" = "200" ] && grep -q 'Allow: /' /tmp/sigao_robots.txt && grep -q 'Sitemap:' /tmp/sigao_robots.txt && ok "robots allows indexing" || bad "robots allows indexing ($code)"
+
+code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "$BASE/sw.js" || true)
+[ "$code" = "200" ] && ok "service worker" || bad "service worker ($code)"
+
+code=$(curl -sS -o /tmp/sigao_book_intro.html -w '%{http_code}' --max-time 10 "$BASE/book/genesis/" || true)
+[ "$code" = "200" ] && grep -q '本卷导读' /tmp/sigao_book_intro.html && ok "book intro" || bad "book intro ($code)"
+
 code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "$BASE/admin/" || true)
 [ "$code" = "303" ] && ok "admin redirects login" || bad "admin redirects login ($code)"
 
@@ -51,6 +66,10 @@ assert_cmd "security header CSP" bash -c "curl -fsSI --max-time 10 '$BASE/' | gr
 assert_cmd "security header HSTS" bash -c "curl -fsSI --max-time 10 '$BASE/' | grep -qi 'strict-transport-security'"
 n=$(curl -sSI --max-time 10 "$BASE/" | grep -ci 'x-powered-by' || true)
 [ "$n" = "0" ] && ok "no old express header" || bad "no old express header"
+n=$(curl -sSI --max-time 10 "$BASE/" | grep -ci '^x-robots-tag:.*noindex' || true)
+[ "$n" = "0" ] && ok "public pages indexable" || bad "public pages indexable"
+n=$(curl -sS -D - -o /dev/null --max-time 10 "$BASE/admin/login" | grep -ci '^x-robots-tag:.*noindex' || true)
+[ "$n" = "1" ] && ok "admin noindex header" || bad "admin noindex header"
 
 if [ "$fail" -ne 0 ]; then echo "SMOKE FAILED"; exit 1; fi
 echo "ALL SMOKE CHECKS PASSED"

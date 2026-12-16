@@ -25,6 +25,24 @@
         </div>
       </header>
 
+      {{if .Intro}}
+      <section class="book-intro" aria-labelledby="book-intro-title">
+        <h2 id="book-intro-title" class="section-title">本卷导读</h2>
+        <dl class="book-intro-list">
+          <div><dt>背景</dt><dd>{{.Intro.Background}}</dd></div>
+          <div><dt>主题</dt><dd>{{.Intro.Theme}}</dd></div>
+          <div><dt>结构</dt><dd>{{.Intro.Structure}}</dd></div>
+        </dl>
+      </section>
+      {{end}}
+
+      <form class="book-search" action="/search" method="get" role="search">
+        <input type="hidden" name="book" value="{{.Book.Slug}}">
+        <label class="sr-only" for="book-q">在《{{.Book.Name}}》中搜索</label>
+        <input id="book-q" type="search" name="q" placeholder="在《{{.Book.Name}}》中搜索…" autocomplete="off" enterkeyhint="search">
+        <button type="submit" class="btn btn-ghost btn-sm">搜索本卷</button>
+      </form>
+
       <section class="chapter-section" aria-labelledby="chapters-title">
         <h2 id="chapters-title" class="section-title">章节目录</h2>
         <ul class="chapter-grid">

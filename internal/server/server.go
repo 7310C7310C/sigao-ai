@@ -101,6 +101,7 @@ func (s *Server) Handler() http.Handler {
 	admin.HandleFunc("GET /admin/prompts/new", s.handleAdminPromptNewGet)
 	admin.HandleFunc("POST /admin/prompts/new", s.handleAdminPromptNewPost)
 	admin.HandleFunc("GET /admin/prompts/{id}", s.handleAdminPromptEditGet)
+	admin.HandleFunc("GET /admin/prompts/{id}/preview", s.handleAdminPromptPreview)
 	admin.HandleFunc("POST /admin/prompts/{id}", s.handleAdminPromptEditPost)
 	admin.HandleFunc("POST /admin/prompts/{id}/toggle", s.handleAdminPromptToggle)
 	admin.HandleFunc("POST /admin/prompts/{id}/activate", s.handleAdminPromptActivate)
@@ -110,6 +111,7 @@ func (s *Server) Handler() http.Handler {
 	admin.HandleFunc("GET /admin/ai-results/{id}/raw", s.handleAdminResultRaw)
 	admin.HandleFunc("POST /admin/ai-results/{id}/delete", s.handleAdminResultDelete)
 	admin.HandleFunc("POST /admin/ai-results/clear", s.handleAdminResultsClear)
+	admin.HandleFunc("GET /admin/audit", s.handleAdminAudit)
 	admin.HandleFunc("POST /admin/logout", s.handleLogout)
 
 	mux.Handle("/admin/", s.requireAdmin(admin))
@@ -158,22 +160,41 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	if p, err := strconv.Atoi(r.URL.Query().Get("page")); err == nil && p > 1 {
 		page = p
 	}
+	testament := strings.TrimSpace(r.URL.Query().Get("testament"))
+	if testament != "旧约" && testament != "新约" {
+		testament = ""
+	}
+	bookFilter := strings.TrimSpace(r.URL.Query().Get("book"))
+	books, _ := s.st.Books(r.Context())
+	bookOptions := make([]render.BookOption, 0, len(books))
+	bookValid := ""
+	for _, b := range books {
+		bookOptions = append(bookOptions, render.BookOption{Slug: b.Slug, Name: b.Name, Testament: b.Testament})
+		if b.Slug == bookFilter {
+			bookValid = b.Slug
+		}
+	}
+	bookFilter = bookValid
 	idx := s.currentIndex()
 	var res search.Result
 	if idx != nil {
-		res = idx.Search(q, page, 50)
+		res = idx.SearchFiltered(q, page, 50, search.Filter{Testament: testament, BookSlug: bookFilter})
 	} else {
 		res = search.Result{Query: q, Page: 1, PerPage: 50}
 	}
 	data := render.SearchPage{
-		Site:       s.renderer.Site(s.cfg),
-		Title:      "搜索 · 思高小助手",
-		Canonical:  s.cfg.SiteURL + "/search",
-		Query:      q,
-		Total:      res.Total,
-		Page:       res.Page,
-		PerPage:    res.PerPage,
-		TotalPages: res.TotalPages,
+		Site:            s.renderer.Site(s.cfg),
+		Title:           "搜索 · 思高小助手",
+		Canonical:       s.cfg.SiteURL + "/search",
+		Query:           q,
+		BookOptions:     bookOptions,
+		FilterTestament: testament,
+		FilterBook:      bookFilter,
+		Filtered:        testament != "" || bookFilter != "",
+		Total:           res.Total,
+		Page:            res.Page,
+		PerPage:         res.PerPage,
+		TotalPages:      res.TotalPages,
 	}
 	for _, b := range res.Books {
 		data.Books = append(data.Books, render.SearchBookHit{
@@ -195,10 +216,10 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	data.HasPrev = res.Page > 1
 	data.HasNext = res.Page < res.TotalPages
 	if data.HasPrev {
-		data.PrevURL = searchURL(q, res.Page-1)
+		data.PrevURL = searchURL(q, testament, bookFilter, res.Page-1)
 	}
 	if data.HasNext {
-		data.NextURL = searchURL(q, res.Page+1)
+		data.NextURL = searchURL(q, testament, bookFilter, res.Page+1)
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
@@ -208,9 +229,15 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func searchURL(q string, page int) string {
+func searchURL(q, testament, book string, page int) string {
 	v := url.Values{}
 	v.Set("q", q)
+	if testament != "" {
+		v.Set("testament", testament)
+	}
+	if book != "" {
+		v.Set("book", book)
+	}
 	if page > 1 {
 		v.Set("page", strconv.Itoa(page))
 	}
@@ -481,7 +508,9 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 		h.Set("X-Frame-Options", "SAMEORIGIN")
 		h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
 		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-		h.Set("X-Robots-Tag", "noindex, nofollow")
+		if strings.HasPrefix(r.URL.Path, "/admin") {
+			h.Set("X-Robots-Tag", "noindex, nofollow")
+		}
 		h.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 		h.Set("Content-Security-Policy", s.renderer.Site(s.cfg).CSP)
 		next.ServeHTTP(w, r)

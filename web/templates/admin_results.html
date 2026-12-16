@@ -47,8 +47,13 @@
           <option value="saints"{{if eq .Filter "saints"}} selected{{end}}>圣人诠释（saints）</option>
           <option value="prayer"{{if eq .Filter "prayer"}} selected{{end}}>祈祷指引（prayer）</option>
         </select>
+        <label for="filter-book">书卷</label>
+        <select id="filter-book" name="book">
+          <option value="">全部</option>
+          {{range .Books}}<option value="{{.Slug}}"{{if eq $.BookFilter .Slug}} selected{{end}}>{{.Name}}</option>{{end}}
+        </select>
         <button type="submit" class="btn btn-ghost btn-sm">筛选</button>
-        {{if .Filter}}<a class="btn btn-ghost btn-sm" href="/admin/ai-results">重置</a>{{end}}
+        {{if or .Filter .BookFilter}}<a class="btn btn-ghost btn-sm" href="/admin/ai-results">重置</a>{{end}}
       </form>
     </div>
 

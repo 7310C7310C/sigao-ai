@@ -29,7 +29,7 @@ type Renderer struct {
 // New parses all templates from the embedded filesystem.
 func New() (*Renderer, error) {
 	hashes := map[string]string{}
-	for _, name := range []string{"app.css", "app.js", "ai.js", "boot.js", "admin.css", "admin.js", "favicon.svg"} {
+	for _, name := range []string{"app.css", "app.js", "ai.js", "boot.js", "admin.css", "admin.js", "favicon.svg", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png", "og-image.png", "sw.js"} {
 		b, err := web.FS.ReadFile("static/" + name)
 		if err != nil {
 			return nil, fmt.Errorf("read static %s: %w", name, err)
@@ -37,7 +37,7 @@ func New() (*Renderer, error) {
 		sum := sha256.Sum256(b)
 		hashes[name] = hex.EncodeToString(sum[:])[:10]
 	}
-	version := hashes["app.css"] + hashes["app.js"] + hashes["ai.js"] + hashes["boot.js"] + hashes["favicon.svg"]
+	version := hashes["app.css"] + hashes["app.js"] + hashes["ai.js"] + hashes["boot.js"] + hashes["favicon.svg"] + hashes["manifest.webmanifest"] + hashes["icon-192.png"] + hashes["icon-512.png"] + hashes["apple-touch-icon.png"] + hashes["og-image.png"] + hashes["sw.js"]
 
 	cssBytes, err := web.FS.ReadFile("static/app.css")
 	if err != nil {

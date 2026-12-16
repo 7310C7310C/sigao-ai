@@ -46,6 +46,7 @@
             <td>
               <div class="cell-actions">
                 <a class="btn btn-sm btn-ghost" href="/admin/prompts/{{.ID}}">编辑</a>
+                <a class="btn btn-sm btn-ghost" href="/admin/prompts/{{.ID}}/preview">测试预览</a>
                 {{if not .IsActive}}
                 <form method="post" action="/admin/prompts/{{.ID}}/activate" class="inline-form">
                   <input type="hidden" name="csrf" value="{{$.CSRF}}">
@@ -95,6 +96,7 @@
             <td>
               <div class="cell-actions">
                 <a class="btn btn-sm btn-ghost" href="/admin/prompts/{{.ID}}">编辑</a>
+                <a class="btn btn-sm btn-ghost" href="/admin/prompts/{{.ID}}/preview">测试预览</a>
                 {{if not .IsActive}}
                 <form method="post" action="/admin/prompts/{{.ID}}/activate" class="inline-form">
                   <input type="hidden" name="csrf" value="{{$.CSRF}}">

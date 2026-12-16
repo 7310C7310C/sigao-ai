@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+{{template "admin_head" .}}
+</head>
+<body class="admin-body">
+{{template "admin_nav" .}}
+{{template "admin_flash" .}}
+<main class="admin-container">
+  <div class="admin-page-head">
+    <div>
+      <h1>提示词测试预览</h1>
+      <p class="muted">
+        <strong>{{.Prompt.Name}}</strong> · <code>{{.Prompt.Key}}</code> ·
+        {{if .IsSystem}}系统提示词{{else}}{{.Prompt.FunctionLabel}}{{end}}
+      </p>
+    </div>
+    <div class="head-actions">
+      <a class="btn btn-ghost" href="/admin/prompts/{{.Prompt.ID}}">编辑</a>
+      <a class="btn btn-ghost" href="/admin/prompts">返回列表</a>
+    </div>
+  </div>
+
+  <section class="card">
+    <h2>选择预览经文</h2>
+    <form class="filter-form" method="get" action="/admin/prompts/{{.Prompt.ID}}/preview">
+      <label for="preview-book">书卷</label>
+      <select id="preview-book" name="book">
+        {{range .Books}}{{if gt .ChapterCount 0}}<option value="{{.Slug}}"{{if eq $.SelectedBookSlug .Slug}} selected{{end}}>{{.Name}}</option>{{end}}{{end}}
+      </select>
+      <label for="preview-chapter">章</label>
+      <input id="preview-chapter" type="number" name="chapter" min="1" max="{{.ChapterCount}}" value="{{.Chapter}}" required>
+      <button type="submit" class="btn btn-primary btn-sm">更新预览</button>
+    </form>
+    <p class="preview-meta">当前预览：{{.SelectedBook.Name}} 第 {{.Chapter}} 章；仅展示最终送交模型的提示词内容，不会调用 AI 或产生费用。</p>
+  </section>
+
+  <section class="card" aria-labelledby="preview-prompt-title">
+    <h2 id="preview-prompt-title">最终提示词</h2>
+    <pre class="prompt-preview-full">{{.CombinedPrompt}}</pre>
+    <p class="preview-meta">
+      共 {{len .CombinedPrompt}} 字节（UTF-8）。
+      {{if not .IsSystem}}功能提示词中的 <code>{verses}</code>、<code>{chapter}</code>、<code>{book}</code>、<code>{chapter_num}</code> 已用当前经文替换；当前启用的系统提示词已前置。{{else}}这是系统提示词模板，功能提示词会接在其后一并送出。{{end}}
+    </p>
+  </section>
+
+  {{if not .IsSystem}}
+  <section class="card" aria-labelledby="preview-verses-title">
+    <h2 id="preview-verses-title">预览经文原文</h2>
+    <pre class="prompt-preview-full">{{.VersesText}}</pre>
+  </section>
+  {{end}}
+</main>
+<script src="{{.Site.AdminJS}}" defer></script>
+</body>
+</html>

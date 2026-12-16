@@ -52,6 +52,12 @@ type Result struct {
 	TotalPages int
 }
 
+// Filter narrows search results by testament and/or book slug.
+type Filter struct {
+	Testament string
+	BookSlug  string
+}
+
 const (
 	defaultPerPage = 50
 	maxPerPage     = 200
@@ -153,6 +159,11 @@ func (idx *Index) VerseCount() int {
 // An empty query (or one exceeding maxQueryRunes runes / maxTerms terms)
 // yields an empty result with Page 1 and a normalized PerPage.
 func (idx *Index) Search(q string, page, perPage int) Result {
+	return idx.SearchFiltered(q, page, perPage, Filter{})
+}
+
+// SearchFiltered runs Search with an optional testament/book filter.
+func (idx *Index) SearchFiltered(q string, page, perPage int, filter Filter) Result {
 	perPage = normalizePerPage(perPage)
 	rawQuery := strings.TrimSpace(q)
 	// Queries may be typed in Traditional Chinese (or mixed scripts); the
@@ -190,12 +201,12 @@ func (idx *Index) Search(q string, page, perPage int) Result {
 
 	res := Result{
 		Query:   rawQuery,
-		Books:   idx.searchBooks(strings.ToLower(query)),
+		Books:   idx.searchBooks(strings.ToLower(query), filter),
 		Page:    page,
 		PerPage: perPage,
 	}
 
-	matched := idx.findVerses(terms)
+	matched := idx.findVerses(terms, filter)
 	if len(matched) == 0 {
 		res.Page = 1
 		return res
@@ -244,7 +255,7 @@ func normalizePerPage(perPage int) int {
 
 // searchBooks returns books whose lowercased name contains qLower, preserving
 // input order and removing duplicate book entries.
-func (idx *Index) searchBooks(qLower string) []BookHit {
+func (idx *Index) searchBooks(qLower string, filter Filter) []BookHit {
 	if qLower == "" || idx == nil {
 		return nil
 	}
@@ -256,6 +267,12 @@ func (idx *Index) searchBooks(qLower string) []BookHit {
 	seen := make(map[bookKey]struct{})
 	var hits []BookHit
 	for i, b := range idx.books {
+		if filter.BookSlug != "" && b.Slug != filter.BookSlug {
+			continue
+		}
+		if filter.Testament != "" && b.Testament != filter.Testament {
+			continue
+		}
 		if !strings.Contains(idx.bookLower[i], qLower) {
 			continue
 		}
@@ -276,7 +293,7 @@ func (idx *Index) searchBooks(qLower string) []BookHit {
 }
 
 // findVerses returns matching document indexes in canonical Bible order.
-func (idx *Index) findVerses(terms []string) []int32 {
+func (idx *Index) findVerses(terms []string, filter Filter) []int32 {
 	anchors := make([][]int32, 0, len(terms))
 	for _, term := range terms {
 		p, ok := idx.anchorPostings(term)
@@ -299,6 +316,13 @@ func (idx *Index) findVerses(terms []string) []int32 {
 
 	matched := make([]int32, 0, len(cand))
 	for _, di := range cand {
+		v := &idx.docs[int(di)].verse
+		if filter.BookSlug != "" && v.BookSlug != filter.BookSlug {
+			continue
+		}
+		if filter.Testament != "" && v.Testament != filter.Testament {
+			continue
+		}
 		lower := idx.docs[int(di)].lower
 		all := true
 		for _, term := range terms {

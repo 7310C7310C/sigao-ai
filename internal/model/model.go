@@ -140,3 +140,12 @@ func (p Prompt) FunctionLabel() string {
 	}
 	return FunctionName(p.FunctionType)
 }
+
+// AuditEntry is one admin/audit log row.
+type AuditEntry struct {
+	ID     int64     `json:"id"`
+	At     time.Time `json:"at"`
+	Action string    `json:"action"`
+	Detail string    `json:"detail"`
+	IP     string    `json:"ip"`
+}

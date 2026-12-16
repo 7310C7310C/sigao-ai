@@ -1,0 +1,80 @@
+/* Sigao service worker: offline reading for visited static pages and assets. */
+(function () {
+  'use strict';
+  var version = '1';
+  try { version = new URL(self.location.href).searchParams.get('v') || '1'; } catch (e) {}
+  var CACHE = 'sigao-' + version;
+  var PAGES = CACHE + '-pages';
+  var ASSETS = CACHE + '-assets';
+
+  function offlinePage() {
+    var html = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>离线 · 思高小助手</title>' +
+      '<style>html{background:#f8f2ea;color:#2a2220;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:1.5rem;box-sizing:border-box}.box{max-width:26rem;text-align:center}h1{font-family:"Songti SC","Noto Serif CJK SC",serif;font-size:1.6rem;margin:0 0 .7rem}p{line-height:1.8;color:#554741}a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;margin-top:1rem;padding:.5rem 1.1rem;border:1px solid #dccdbf;border-radius:10px;color:#7c1f2d;text-decoration:none}</style></head>' +
+      '<body><div class="box"><h1>当前离线</h1><p>此页面尚未缓存。已访问过的章节与首页仍可离线阅读；搜索、AI 读经辅助需要联网。</p><a href="/">返回首页</a></div></body></html>';
+    return new Response(html, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+  }
+
+  self.addEventListener('install', function (event) {
+    self.skipWaiting();
+  });
+
+  self.addEventListener('activate', function (event) {
+    event.waitUntil(
+      caches.keys().then(function (keys) {
+        return Promise.all(keys.map(function (key) {
+          if (key.indexOf('sigao-') === 0 && key !== CACHE && key !== PAGES && key !== ASSETS) {
+            return caches.delete(key);
+          }
+        }));
+      }).then(function () { return self.clients.claim(); })
+    );
+  });
+
+  self.addEventListener('fetch', function (event) {
+    var req = event.request;
+    if (req.method !== 'GET') return;
+    var url;
+    try { url = new URL(req.url); } catch (e) { return; }
+    if (url.origin !== self.location.origin) return;
+    var path = url.pathname;
+    if (path.indexOf('/api/') === 0 || path.indexOf('/admin/') === 0 || path === '/healthz' || path.indexOf('/sw.js') === 0) {
+      return;
+    }
+    if (path.indexOf('/assets/') === 0) {
+      event.respondWith(
+        caches.open(ASSETS).then(function (cache) {
+          return cache.match(req).then(function (hit) {
+            if (hit) return hit;
+            return fetch(req).then(function (res) {
+              if (res && res.status === 200 && res.type === 'basic') {
+                cache.put(req, res.clone());
+              }
+              return res;
+            });
+          });
+        })
+      );
+      return;
+    }
+    if (req.mode === 'navigate') {
+      event.respondWith(
+        fetch(req).then(function (res) {
+          if (path !== '/search' && res && res.status === 200 && res.type === 'basic') {
+            var copy = res.clone();
+            caches.open(PAGES).then(function (cache) {
+              cache.put(req, copy).catch(function () {});
+            });
+          }
+          return res;
+        }).catch(function () {
+          if (path === '/search') return offlinePage();
+          return caches.open(PAGES).then(function (cache) {
+            return cache.match(req, { ignoreSearch: true });
+          }).then(function (hit) {
+            return hit || offlinePage();
+          });
+        })
+      );
+    }
+  });
+})();

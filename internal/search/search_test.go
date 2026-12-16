@@ -699,3 +699,35 @@ func TestConcurrentSearch(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestSearchFilteredByTestamentAndBook(t *testing.T) {
+	idx, _ := newFixtureIndex(t)
+
+	res := idx.SearchFiltered("神爱世人", 1, 50, Filter{Testament: "新约"})
+	assertKeys(t, res.Verses, []string{"john 3:16"})
+	if res.Total != 1 {
+		t.Fatalf("NT filter total = %d, want 1", res.Total)
+	}
+
+	res = idx.SearchFiltered("神爱世人", 1, 50, Filter{BookSlug: "genesis"})
+	assertKeys(t, res.Verses, []string{"genesis 1:4"})
+
+	res = idx.SearchFiltered("牧者", 1, 50, Filter{Testament: "旧约", BookSlug: "psalms"})
+	assertKeys(t, res.Verses, []string{"psalms 23:1"})
+
+	res = idx.SearchFiltered("神爱世人", 1, 50, Filter{Testament: "旧约", BookSlug: "john"})
+	if res.Total != 0 || len(res.Verses) != 0 {
+		t.Fatalf("mismatched testament/book should be empty, got total=%d hits=%v", res.Total, hitKeys(res.Verses))
+	}
+
+	// Book-name search also respects the filters.
+	res = idx.SearchFiltered("Gospel", 1, 50, Filter{Testament: "新约"})
+	if len(res.Books) != 2 {
+		t.Fatalf("book hits under NT filter = %+v, want 2", res.Books)
+	}
+	for _, b := range res.Books {
+		if b.Testament != "新约" {
+			t.Errorf("book hit testament = %q, want 新约", b.Testament)
+		}
+	}
+}

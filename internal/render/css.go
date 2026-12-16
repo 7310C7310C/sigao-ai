@@ -33,9 +33,10 @@ type cssAsset struct {
 }
 
 var dynamicPageClasses = map[string][]string{
-	"home.html":    {"reading-card-link", "reading-kicker", "reading-title", "reading-meta"},
-	"chapter.html": {"note", "ref", "ai-refs"},
-	"recent.html":  {"recent-list", "recent-item", "recent-title", "recent-time", "recent-empty"},
+	"home.html":      {"reading-card-link", "reading-kicker", "reading-title", "reading-meta"},
+	"chapter.html":   {"note", "ref", "ai-refs", "verse-bookmark", "is-bookmarked", "has-bookmark"},
+	"recent.html":    {"recent-list", "recent-item", "recent-title", "recent-time", "recent-empty"},
+	"bookmarks.html": {"bookmarks-list", "bookmark-item", "bookmark-main", "bookmark-link", "bookmark-cite", "bookmark-text", "bookmark-meta", "bookmark-remove", "recent-empty"},
 }
 
 func newCSSAsset(css []byte) *cssAsset {

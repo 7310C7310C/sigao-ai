@@ -6,7 +6,7 @@
 </head>
 <body class="page-chapter">
 {{template "site_header" .}}
-<main id="main" class="chapter-main" data-book-id="{{.Book.ID}}" data-book-slug="{{.Book.Slug}}" data-book-name="{{.Book.Name}}" data-chapter="{{.Chapter}}" data-prev-url="{{.PrevURL}}" data-next-url="{{.NextURL}}" data-ai-script="{{.Site.AssetAIJS}}">
+<main id="main" class="chapter-main" data-book-id="{{.Book.ID}}" data-book-slug="{{.Book.Slug}}" data-book-name="{{.Book.Name}}" data-book-url="/book/{{.Book.Slug}}/" data-chapter="{{.Chapter}}" data-chapter-count="{{.Book.ChapterCount}}" data-prev-url="{{.PrevURL}}" data-next-url="{{.NextURL}}" data-ai-script="{{.Site.AssetAIJS}}">
   <div class="container">
     <article class="chapter-page">
       <nav class="breadcrumb" aria-label="面包屑">
@@ -19,7 +19,7 @@
 
       <header class="chapter-head">
         <h1>{{.Book.Name}} 第 {{.Chapter}} 章</h1>
-        <p class="chapter-sub">{{.Book.Testament}}{{if .Book.Category}} · {{.Book.Category}}{{end}}</p>
+        <p class="chapter-sub">{{.Book.Testament}}{{if .Book.Category}} · {{.Book.Category}}{{end}} · 第 {{.Chapter}} / 共 {{.Book.ChapterCount}} 章</p>
       </header>
 
       <nav class="chapter-nav chapter-nav-top" aria-label="章节导航">
@@ -34,6 +34,16 @@
         <span class="nav-btn nav-next disabled" aria-disabled="true"><span class="nav-label">下一章</span><span class="nav-arrow" aria-hidden="true">→</span></span>
         {{end}}
       </nav>
+
+      <div class="chapter-tools" aria-label="经文工具">
+        <button type="button" id="copy-chapter" class="btn btn-ghost btn-sm">复制本章</button>
+        <button type="button" id="share-chapter" class="btn btn-ghost btn-sm">分享本章</button>
+        <div id="chapter-jump-wrap" class="chapter-jump" hidden>
+          <label for="chapter-jump">跳到</label>
+          <select id="chapter-jump"></select>
+        </div>
+        <span id="chapter-tool-status" class="tool-status" role="status" aria-live="polite"></span>
+      </div>
 
       <noscript>
         <p class="noscript-note">当前浏览器已禁用 JavaScript：仍可正常阅读经文与切换章节，但 AI 读经辅助、阅读进度记录及字号/主题设置无法使用。</p>
@@ -87,8 +97,10 @@
       <div id="ai-error" class="ai-error" role="alert" hidden></div>
       <div id="ai-pending" class="ai-pending" hidden></div>
       <div id="ai-content" class="ai-content" tabindex="-1" hidden></div>
+      <p id="ai-citation-note" class="ai-citation-note" hidden>本次回答未返回引用资料。</p>
     </div>
     <div class="ai-panel-foot">
+      <button type="button" class="ai-copy btn btn-ghost" hidden>复制回答</button>
       <button type="button" class="ai-regenerate btn btn-ghost" hidden>重新生成新回答</button>
     </div>
   </section>

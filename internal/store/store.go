@@ -449,29 +449,39 @@ func (s *Store) AIResponseByID(ctx context.Context, id int64) (*model.AIResponse
 	return &r, nil
 }
 
-// ListAIResponses returns paginated responses and total count, optionally filtered by function type.
-func (s *Store) ListAIResponses(ctx context.Context, fn string, page, perPage int) ([]model.AIResponse, int, error) {
+// ListAIResponses returns paginated responses and total count, optionally
+// filtered by function type and/or book slug.
+func (s *Store) ListAIResponses(ctx context.Context, fn, bookSlug string, page, perPage int) ([]model.AIResponse, int, error) {
 	if page < 1 {
 		page = 1
 	}
 	if perPage < 1 || perPage > 100 {
 		perPage = 50
 	}
-	where := ""
+	from := " FROM ai_responses r LEFT JOIN books b ON b.id = r.book_id"
+	var conds []string
 	var args []any
 	if fn != "" {
-		where = " WHERE r.function_type = ?"
+		conds = append(conds, "r.function_type = ?")
 		args = append(args, fn)
 	}
+	if bookSlug != "" {
+		conds = append(conds, "b.slug = ?")
+		args = append(args, bookSlug)
+	}
+	where := ""
+	if len(conds) > 0 {
+		where = " WHERE " + strings.Join(conds, " AND ")
+	}
 	var total int
-	if err := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM ai_responses r"+where, args...).Scan(&total); err != nil {
+	if err := s.db.QueryRowContext(ctx, "SELECT COUNT(*)"+from+where, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 	// The admin list only renders metadata; avoid selecting the potentially
 	// multi-megabyte content, citations and raw API JSON columns.
 	query := `SELECT r.id, r.book_id, r.chapter, r.function_type, r.lang, r.model, r.tokens_used, r.created_at,
 		COALESCE(b.name, ''), COALESCE(b.slug, '')
-		FROM ai_responses r LEFT JOIN books b ON b.id = r.book_id` + where +
+		` + from + where +
 		` ORDER BY r.created_at DESC, r.id DESC LIMIT ? OFFSET ?`
 	args = append(args, perPage, (page-1)*perPage)
 	rows, err := s.db.QueryContext(ctx, query, args...)
@@ -598,6 +608,36 @@ func (s *Store) TodayUsage(ctx context.Context) (model.UsageStats, error) {
 // Audit logs an admin action.
 func (s *Store) Audit(ctx context.Context, action, detail, ip string) {
 	_, _ = s.db.ExecContext(ctx, `INSERT INTO audit_log(action, detail, ip) VALUES (?, ?, ?)`, action, truncate(detail, 1000), ip)
+}
+
+// ListAuditLog returns paginated audit entries, newest first.
+func (s *Store) ListAuditLog(ctx context.Context, page, perPage int) ([]model.AuditEntry, int, error) {
+	if page < 1 {
+		page = 1
+	}
+	if perPage < 1 || perPage > 200 {
+		perPage = 50
+	}
+	var total int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM audit_log`).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT id, at, action, detail, ip FROM audit_log ORDER BY id DESC LIMIT ? OFFSET ?`, perPage, (page-1)*perPage)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	out := make([]model.AuditEntry, 0, perPage)
+	for rows.Next() {
+		var e model.AuditEntry
+		var at string
+		if err := rows.Scan(&e.ID, &at, &e.Action, &e.Detail, &e.IP); err != nil {
+			return nil, 0, err
+		}
+		e.At = parseTime(at)
+		out = append(out, e)
+	}
+	return out, total, rows.Err()
 }
 
 func truncate(s string, n int) string {

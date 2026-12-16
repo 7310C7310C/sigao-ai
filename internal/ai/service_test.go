@@ -969,7 +969,7 @@ func TestServiceCacheForcePromptChangeAndUsage(t *testing.T) {
 	if got := atomic.LoadInt32(&calls); got != 4 {
 		t.Errorf("upstream calls after force = %d, want 4", got)
 	}
-	_, total, err := st.ListAIResponses(ctx, "summary", 1, 10)
+	_, total, err := st.ListAIResponses(ctx, "summary", "", 1, 10)
 	if err != nil {
 		t.Fatalf("list responses: %v", err)
 	}

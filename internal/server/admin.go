@@ -632,11 +632,23 @@ func (s *Server) handleAdminResults(w http.ResponseWriter, r *http.Request) {
 	if !validFunctionType(fn) {
 		fn = ""
 	}
+	bookFilter := strings.TrimSpace(r.URL.Query().Get("book"))
+	books, _ := s.st.Books(ctx)
+	validBook := false
+	for _, b := range books {
+		if b.Slug == bookFilter {
+			validBook = true
+			break
+		}
+	}
+	if !validBook {
+		bookFilter = ""
+	}
 	page := 1
 	if p, err := strconv.Atoi(r.URL.Query().Get("page")); err == nil && p > 1 {
 		page = p
 	}
-	results, total, err := s.st.ListAIResponses(ctx, fn, page, 50)
+	results, total, err := s.st.ListAIResponses(ctx, fn, bookFilter, page, 50)
 	if err != nil {
 		log.Printf("[error] list ai results: %v", err)
 		http.Error(w, "读取 AI 结果失败", http.StatusInternalServerError)
@@ -648,7 +660,7 @@ func (s *Server) handleAdminResults(w http.ResponseWriter, r *http.Request) {
 	}
 	if page > totalPages {
 		page = totalPages
-		if results, _, err = s.st.ListAIResponses(ctx, fn, page, 50); err != nil {
+		if results, _, err = s.st.ListAIResponses(ctx, fn, bookFilter, page, 50); err != nil {
 			log.Printf("[error] list ai results (clamped): %v", err)
 			http.Error(w, "读取 AI 结果失败", http.StatusInternalServerError)
 			return
@@ -662,26 +674,31 @@ func (s *Server) handleAdminResults(w http.ResponseWriter, r *http.Request) {
 		Results:    results,
 		Stats:      stats,
 		Usage:      usage,
+		Books:      books,
 		Total:      total,
 		Page:       page,
 		TotalPages: totalPages,
 		Filter:     fn,
+		BookFilter: bookFilter,
 		HasPrev:    page > 1,
 		HasNext:    page < totalPages,
 	}
 	if data.HasPrev {
-		data.PrevURL = resultsURL(fn, page-1)
+		data.PrevURL = resultsURL(fn, bookFilter, page-1)
 	}
 	if data.HasNext {
-		data.NextURL = resultsURL(fn, page+1)
+		data.NextURL = resultsURL(fn, bookFilter, page+1)
 	}
 	s.renderAdmin(w, r, http.StatusOK, "admin_results.html", data)
 }
 
-func resultsURL(fn string, page int) string {
+func resultsURL(fn, book string, page int) string {
 	v := url.Values{}
 	if fn != "" {
 		v.Set("fn", fn)
+	}
+	if book != "" {
+		v.Set("book", book)
 	}
 	if page > 1 {
 		v.Set("page", strconv.Itoa(page))
@@ -690,6 +707,154 @@ func resultsURL(fn string, page int) string {
 		return "/admin/ai-results"
 	}
 	return "/admin/ai-results?" + v.Encode()
+}
+
+func (s *Server) handleAdminAudit(w http.ResponseWriter, r *http.Request) {
+	page := 1
+	if p, err := strconv.Atoi(r.URL.Query().Get("page")); err == nil && p > 1 {
+		page = p
+	}
+	entries, total, err := s.st.ListAuditLog(r.Context(), page, 50)
+	if err != nil {
+		log.Printf("[error] list audit log: %v", err)
+		http.Error(w, "读取审计日志失败", http.StatusInternalServerError)
+		return
+	}
+	totalPages := 1
+	if total > 0 {
+		totalPages = (total + 49) / 50
+	}
+	if page > totalPages {
+		page = totalPages
+		entries, _, err = s.st.ListAuditLog(r.Context(), page, 50)
+		if err != nil {
+			http.Error(w, "读取审计日志失败", http.StatusInternalServerError)
+			return
+		}
+	}
+	data := render.AdminAuditPage{
+		AdminBase:  s.adminBase(r, "audit", w),
+		Title:      "审计日志",
+		Entries:    entries,
+		Total:      total,
+		Page:       page,
+		TotalPages: totalPages,
+		HasPrev:    page > 1,
+		HasNext:    page < totalPages,
+	}
+	if data.HasPrev {
+		data.PrevURL = "/admin/audit?page=" + strconv.Itoa(page-1)
+	}
+	if data.HasNext {
+		data.NextURL = "/admin/audit?page=" + strconv.Itoa(page+1)
+	}
+	s.renderAdmin(w, r, http.StatusOK, "admin_audit.html", data)
+}
+
+func previewVersesText(verses []model.Verse) string {
+	var b strings.Builder
+	for i := range verses {
+		if i > 0 {
+			b.WriteByte('\n')
+		}
+		if verses[i].VerseRef != "" {
+			b.WriteString(verses[i].VerseRef)
+			b.WriteByte(' ')
+		}
+		b.WriteString(verses[i].Text)
+	}
+	return b.String()
+}
+
+func previewRenderPrompt(tmpl, versesText, bookName string, chapter int) string {
+	out := strings.ReplaceAll(tmpl, "{verses}", versesText)
+	out = strings.ReplaceAll(out, "{chapter}", fmt.Sprintf("%s 第 %d 章", bookName, chapter))
+	out = strings.ReplaceAll(out, "{book}", bookName)
+	out = strings.ReplaceAll(out, "{chapter_num}", strconv.Itoa(chapter))
+	return out
+}
+
+func (s *Server) handleAdminPromptPreview(w http.ResponseWriter, r *http.Request) {
+	id, ok := parsePathID(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	prompt, err := s.st.PromptByID(r.Context(), id)
+	if errors.Is(err, store.ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		log.Printf("[error] get prompt: %v", err)
+		http.Error(w, "读取提示词失败", http.StatusInternalServerError)
+		return
+	}
+	books, _ := s.st.Books(r.Context())
+	var selected *model.Book
+	slug := strings.TrimSpace(r.URL.Query().Get("book"))
+	for i := range books {
+		if books[i].ChapterCount <= 0 {
+			continue
+		}
+		if books[i].Slug == slug {
+			selected = &books[i]
+			break
+		}
+		if selected == nil {
+			selected = &books[i]
+		}
+	}
+	if selected == nil {
+		http.Error(w, "暂无书卷数据", http.StatusNotFound)
+		return
+	}
+	chapter := 1
+	if c, err := strconv.Atoi(r.URL.Query().Get("chapter")); err == nil && c > 0 {
+		chapter = c
+	}
+	if chapter > selected.ChapterCount {
+		chapter = selected.ChapterCount
+	}
+	verses, err := s.st.Verses(r.Context(), selected.ID, chapter)
+	if err != nil {
+		log.Printf("[error] preview verses: %v", err)
+		http.Error(w, "读取经文失败", http.StatusInternalServerError)
+		return
+	}
+	versesText := previewVersesText(verses)
+	systemText := ""
+	if prompt.Type == "system" {
+		systemText = prompt.Template
+	} else {
+		if sys, err := s.st.SystemPrompt(r.Context(), prompt.Lang); err == nil && sys != nil {
+			systemText = sys.Template
+		}
+	}
+	combined := systemText
+	if prompt.Type != "system" {
+		functionText := previewRenderPrompt(prompt.Template, versesText, selected.Name, chapter)
+		if strings.TrimSpace(systemText) != "" {
+			combined = systemText + "\n\n" + functionText
+		} else {
+			combined = functionText
+		}
+	}
+	data := render.AdminPromptPreviewPage{
+		AdminBase:        s.adminBase(r, "prompts", w),
+		Title:            "提示词测试预览",
+		Prompt:           prompt,
+		Books:            books,
+		SelectedBook:     selected,
+		SelectedBookSlug: selected.Slug,
+		Chapter:          chapter,
+		ChapterCount:     selected.ChapterCount,
+		VersesText:       versesText,
+		SystemText:       systemText,
+		CombinedPrompt:   combined,
+		IsSystem:         prompt.Type == "system",
+	}
+	s.renderAdmin(w, r, http.StatusOK, "admin_prompt_preview.html", data)
 }
 
 func (s *Server) handleAdminResultDetail(w http.ResponseWriter, r *http.Request) {

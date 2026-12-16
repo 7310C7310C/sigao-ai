@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+{{template "site_head" .}}
+<link rel="canonical" href="{{.Canonical}}">
+</head>
+<body class="page-recent">
+{{template "site_header" .}}
+<main id="bookmarks-page" class="recent-main">
+  <div class="container">
+    <div class="recent-page">
+      <nav class="breadcrumb" aria-label="面包屑">
+        <a href="/">首页</a>
+        <span class="crumb-sep" aria-hidden="true">/</span>
+        <span aria-current="page">我的收藏</span>
+      </nav>
+
+      <header class="page-head">
+        <h1>我的收藏</h1>
+        <p class="page-desc">收藏的经文保存在当前浏览器中，不会上传服务器；点击经节可跳回原文。</p>
+      </header>
+
+      <div class="recent-toolbar">
+        <button type="button" id="bookmarks-clear" class="btn btn-ghost" hidden>清空收藏</button>
+      </div>
+
+      <div id="bookmarks-list" class="bookmarks-list">
+        <p class="muted">需要 JavaScript 显示本地收藏的经文。</p>
+      </div>
+
+      <p class="recent-back"><a class="btn btn-ghost" href="/">返回首页</a></p>
+    </div>
+  </div>
+</main>
+</body>
+</html>

@@ -8,6 +8,8 @@
   var FONT_SIZES = [14, 18, 22];
   var MAX_HISTORY = 100;
   var PROGRESS_MAX_AGE = 30 * 24 * 60 * 60 * 1000;
+  var BOOKMARKS_KEY = 'sigao.bookmarks.v1';
+  var MAX_BOOKMARKS = 500;
   var PATH_RE = /^\/book\/[^/?#\s]+\/\d+\/?$/;
 
   function prefersReducedMotion() {
@@ -144,8 +146,16 @@
       var n = parseInt(storageGet(FONT_KEY), 10);
       return FONT_SIZES.indexOf(n) >= 0 ? n : 18;
     }
-    function readTheme() {
-      return storageGet(THEME_KEY) === 'dark' ? 'dark' : 'light';
+    function readThemeMode() {
+      var t = storageGet(THEME_KEY);
+      return t === 'dark' || t === 'light' || t === 'auto' ? t : 'auto';
+    }
+    function prefersDark() {
+      try { return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches); } catch (e) { return false; }
+    }
+    function resolveTheme(mode) {
+      if (mode === 'auto') return prefersDark() ? 'dark' : 'light';
+      return mode === 'dark' ? 'dark' : 'light';
     }
     function applyFont(size) {
       root.style.setProperty('--base-font-size', size + 'px');
@@ -155,19 +165,28 @@
         btn.setAttribute('aria-pressed', active ? 'true' : 'false');
       });
     }
-    function applyTheme(theme) {
-      root.dataset.theme = theme;
+    function applyTheme(mode) {
+      var resolved = resolveTheme(mode);
+      root.dataset.theme = resolved;
       themeBtns.forEach(function (btn) {
-        var active = btn.getAttribute('data-theme') === theme;
+        var active = btn.getAttribute('data-theme') === mode;
         btn.classList.toggle('is-active', active);
         btn.setAttribute('aria-pressed', active ? 'true' : 'false');
       });
       var meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.setAttribute('content', theme === 'dark' ? '#121212' : '#f8f2ea');
+      if (meta) meta.setAttribute('content', resolved === 'dark' ? '#121212' : '#f8f2ea');
     }
 
     applyFont(readFont());
-    applyTheme(readTheme());
+    applyTheme(readThemeMode());
+    if (window.matchMedia) {
+      try {
+        var mq = window.matchMedia('(prefers-color-scheme: dark)');
+        var onScheme = function () { if (readThemeMode() === 'auto') applyTheme('auto'); };
+        if (mq.addEventListener) mq.addEventListener('change', onScheme);
+        else if (mq.addListener) mq.addListener(onScheme);
+      } catch (e) {}
+    }
 
     if (!panel || !toggle) return;
 
@@ -213,7 +232,7 @@
         }
       } else if (action === 'theme') {
         var theme = btn.getAttribute('data-theme');
-        if (theme === 'light' || theme === 'dark') {
+        if (theme === 'light' || theme === 'dark' || theme === 'auto') {
           storageSet(THEME_KEY, theme);
           applyTheme(theme);
         }
@@ -460,6 +479,279 @@
     render();
   }
 
+  /* ---------- Clipboard helper ---------- */
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text).catch(function () { return legacyCopy(text); });
+    }
+    return legacyCopy(text);
+  }
+  function legacyCopy(text) {
+    return new Promise(function (resolve, reject) {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta);
+      if (ok) resolve(); else reject(new Error('copy failed'));
+    });
+  }
+
+  /* ---------- Local bookmarks (verses only, no account) ---------- */
+  function normalizeBookmark(obj) {
+    if (!obj || typeof obj !== 'object') return null;
+    if (!isSafePath(obj.path)) return null;
+    var line = toNonNegativeInt(obj.line);
+    if (line < 0) return null;
+    var chapter = toPositiveInt(obj.chapter);
+    if (!chapter) return null;
+    var ts = typeof obj.ts === 'number' && isFinite(obj.ts) && obj.ts > 0 ? obj.ts : 0;
+    if (!ts) return null;
+    return {
+      bookSlug: typeof obj.bookSlug === 'string' ? obj.bookSlug : '',
+      bookName: typeof obj.bookName === 'string' ? obj.bookName : '',
+      chapter: chapter,
+      verseRef: typeof obj.verseRef === 'string' ? obj.verseRef : '',
+      line: line,
+      text: typeof obj.text === 'string' ? obj.text : '',
+      path: obj.path,
+      ts: ts
+    };
+  }
+  function getBookmarks() {
+    var arr = readJSON(BOOKMARKS_KEY, []);
+    if (!Array.isArray(arr)) return [];
+    var out = [];
+    var seen = {};
+    for (var i = 0; i < arr.length && out.length < MAX_BOOKMARKS; i++) {
+      var entry = normalizeBookmark(arr[i]);
+      if (!entry) continue;
+      var key = entry.path + '#' + entry.line;
+      if (seen[key]) continue;
+      seen[key] = true;
+      out.push(entry);
+    }
+    return out;
+  }
+  function saveBookmarks(items) {
+    writeJSON(BOOKMARKS_KEY, items.slice(0, MAX_BOOKMARKS));
+  }
+  function bookmarkKey(path, line) { return path + '#' + line; }
+  function isBookmarked(path, line) {
+    var key = bookmarkKey(path, line);
+    return getBookmarks().some(function (b) { return bookmarkKey(b.path, b.line) === key; });
+  }
+  function toggleBookmark(entry) {
+    var key = bookmarkKey(entry.path, entry.line);
+    var items = getBookmarks();
+    var idx = -1;
+    for (var i = 0; i < items.length; i++) {
+      if (bookmarkKey(items[i].path, items[i].line) === key) { idx = i; break; }
+    }
+    if (idx >= 0) {
+      items.splice(idx, 1);
+      saveBookmarks(items);
+      return false;
+    }
+    items.unshift(entry);
+    saveBookmarks(items);
+    return true;
+  }
+  function initBookmarkButtons() {
+    var root = document.querySelector('main[data-book-slug][data-chapter]');
+    if (!root) return;
+    var bookSlug = root.getAttribute('data-book-slug') || '';
+    var bookName = root.getAttribute('data-book-name') || '';
+    var chapter = toPositiveInt(root.getAttribute('data-chapter'));
+    if (!bookName || !chapter) return;
+    var path = location.pathname;
+    var verses = toArray(document.querySelectorAll('.verse:not(.note)[data-line]'));
+    verses.forEach(function (v) {
+      var vt = v.querySelector('.vt');
+      var vn = v.querySelector('.vn');
+      if (!vt || !vn) return;
+      var line = toNonNegativeInt(v.getAttribute('data-line'));
+      if (line < 0) return;
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'verse-bookmark';
+      btn.setAttribute('aria-label', '收藏第 ' + vn.textContent.trim() + ' 节');
+      btn.setAttribute('title', '收藏本节');
+      btn.textContent = '☆';
+      function sync() {
+        var marked = isBookmarked(path, line);
+        btn.classList.toggle('is-bookmarked', marked);
+        btn.textContent = marked ? '★' : '☆';
+        btn.setAttribute('aria-pressed', marked ? 'true' : 'false');
+        btn.setAttribute('aria-label', (marked ? '取消收藏第 ' : '收藏第 ') + vn.textContent.trim() + ' 节');
+        btn.setAttribute('title', marked ? '取消收藏' : '收藏本节');
+      }
+      sync();
+      v.classList.add('has-bookmark');
+      btn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        toggleBookmark({
+          bookSlug: bookSlug,
+          bookName: bookName,
+          chapter: chapter,
+          verseRef: vn.textContent.trim(),
+          line: line,
+          text: vt.textContent.trim(),
+          path: path,
+          ts: Date.now()
+        });
+        sync();
+      });
+      v.appendChild(btn);
+    });
+  }
+
+  /* ---------- Chapter tools: copy / share / chapter jump ---------- */
+  function initChapterTools() {
+    var root = document.querySelector('main[data-book-slug][data-chapter]');
+    if (!root) return;
+    var bookSlug = root.getAttribute('data-book-slug') || '';
+    var bookName = root.getAttribute('data-book-name') || '';
+    var chapter = toPositiveInt(root.getAttribute('data-chapter'));
+    var count = toPositiveInt(root.getAttribute('data-chapter-count'));
+    var bookUrl = root.getAttribute('data-book-url') || ('/book/' + bookSlug + '/');
+    if (!bookName || !chapter) return;
+    var statusEl = document.getElementById('chapter-tool-status');
+    var statusTimer = null;
+    function setStatus(msg) {
+      if (!statusEl) return;
+      statusEl.textContent = msg;
+      if (statusTimer) clearTimeout(statusTimer);
+      statusTimer = setTimeout(function () { statusEl.textContent = ''; }, 2200);
+    }
+    var jumpWrap = document.getElementById('chapter-jump-wrap');
+    var jump = document.getElementById('chapter-jump');
+    if (jumpWrap && jump && count > 1) {
+      for (var n = 1; n <= count; n++) {
+        var opt = document.createElement('option');
+        opt.value = String(n);
+        opt.textContent = '第 ' + n + ' 章';
+        if (n === chapter) opt.selected = true;
+        jump.appendChild(opt);
+      }
+      jump.addEventListener('change', function () {
+        var target = toPositiveInt(jump.value);
+        if (target > 0 && target !== chapter) window.location.href = bookUrl + target + '/';
+      });
+      jumpWrap.hidden = false;
+    }
+    var copyBtn = document.getElementById('copy-chapter');
+    if (copyBtn) {
+      copyBtn.addEventListener('click', function () {
+        var lines = [];
+        toArray(document.querySelectorAll('.chapter-text .verse')).forEach(function (v) {
+          var vt = v.querySelector('.vt');
+          if (!vt) return;
+          var text = vt.textContent.trim();
+          if (!text) return;
+          var vn = v.querySelector('.vn');
+          lines.push(vn ? vn.textContent.trim() + ' ' + text : text);
+        });
+        var out = bookName + ' 第 ' + chapter + ' 章\n\n' + lines.join('\n');
+        copyText(out).then(function () { setStatus('已复制本章'); }, function () { setStatus('复制失败，请手动选择经文'); });
+      });
+    }
+    var shareBtn = document.getElementById('share-chapter');
+    if (shareBtn) {
+      shareBtn.addEventListener('click', function () {
+        var url = location.href;
+        if (navigator.share) {
+          navigator.share({ title: document.title, url: url }).then(function () {
+            setStatus('已分享');
+          }).catch(function (err) {
+            if (err && err.name === 'AbortError') return;
+            copyText(url).then(function () { setStatus('已复制链接'); }, function () { setStatus('分享失败'); });
+          });
+          return;
+        }
+        copyText(url).then(function () { setStatus('已复制链接'); }, function () { setStatus('复制失败'); });
+      });
+    }
+  }
+
+  /* ---------- Bookmarks page ---------- */
+  function initBookmarksPage() {
+    var page = document.getElementById('bookmarks-page');
+    if (!page) return;
+    var list = document.getElementById('bookmarks-list');
+    if (!list) return;
+    var clearBtn = document.getElementById('bookmarks-clear');
+    function render() {
+      var items = getBookmarks();
+      while (list.firstChild) list.removeChild(list.firstChild);
+      if (!items.length) {
+        var p = document.createElement('p');
+        p.className = 'muted recent-empty';
+        p.textContent = '暂无收藏，去经文章节点击星标即可收藏。';
+        list.appendChild(p);
+        if (clearBtn) clearBtn.hidden = true;
+        return;
+      }
+      if (clearBtn) clearBtn.hidden = false;
+      items.forEach(function (item) {
+        var card = document.createElement('article');
+        card.className = 'bookmark-item';
+        var main = document.createElement('div');
+        main.className = 'bookmark-main';
+        var a = document.createElement('a');
+        a.className = 'bookmark-link';
+        a.href = item.path + '#v-' + item.line;
+        var cite = document.createElement('span');
+        cite.className = 'bookmark-cite';
+        cite.textContent = (item.bookName || '经文') + ' 第 ' + item.chapter + ' 章' + (item.verseRef ? ' · 第 ' + item.verseRef + ' 节' : '');
+        var text = document.createElement('span');
+        text.className = 'bookmark-text';
+        text.textContent = item.text;
+        a.appendChild(cite);
+        a.appendChild(text);
+        main.appendChild(a);
+        var meta = document.createElement('p');
+        meta.className = 'bookmark-meta';
+        meta.textContent = '收藏于 ' + relativeTime(item.ts);
+        main.appendChild(meta);
+        var remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'bookmark-remove';
+        remove.textContent = '取消';
+        remove.setAttribute('aria-label', '取消收藏 ' + cite.textContent);
+        remove.addEventListener('click', function () {
+          toggleBookmark(item);
+          render();
+        });
+        card.appendChild(main);
+        card.appendChild(remove);
+        list.appendChild(card);
+      });
+    }
+    if (clearBtn) {
+      clearBtn.addEventListener('click', function () {
+        storageRemove(BOOKMARKS_KEY);
+        render();
+      });
+    }
+    render();
+  }
+
+  /* ---------- PWA service worker ---------- */
+  function initServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
+    var meta = document.querySelector('meta[name="sw-version"]');
+    var version = meta ? meta.getAttribute('content') || '' : '';
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('/sw.js' + (version ? '?v=' + encodeURIComponent(version) : ''), { updateViaCache: 'none' }).catch(function () {});
+    });
+  }
+
   /* ---------- Back to top ---------- */
   function initBackToTop() {
     var btn = document.getElementById('back-to-top');
@@ -588,13 +880,17 @@
 
   function init() {
     initSettings();
+    initBookmarkButtons();
+    initChapterTools();
     initChapterProgress();
     initHomeReading();
     initRecentPage();
+    initBookmarksPage();
     initBackToTop();
     initAILoader();
     initLazyPrefetch();
     initKeyboardNav();
+    initServiceWorker();
   }
 
   if (document.readyState === 'loading') {

@@ -1,12 +1,24 @@
 {{define "site_head"}}
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#f8f2ea">
 <style>html{background:#f8f2ea}html[data-theme="dark"]{background:#121212}</style>
 <meta name="description" content="{{.Site.Description}}">
 <title>{{.Title}}</title>
+<meta property="og:title" content="{{.Title}}">
+<meta property="og:description" content="{{.Site.Description}}">
+<meta property="og:type" content="website">
+<meta property="og:url" content="{{.Canonical}}">
+<meta property="og:site_name" content="{{.Site.Title}}">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="{{.Site.URL}}/assets/og-image.png?v={{.Site.AssetVersion}}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="sw-version" content="{{.Site.AssetVersion}}">
 <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg?v={{.Site.AssetVersion}}">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v={{.Site.AssetVersion}}">
+<link rel="manifest" href="/assets/manifest.webmanifest?v={{.Site.AssetVersion}}">
 <script>{{.Site.BootInline}}</script>
 <script src="{{.Site.AssetJS}}" defer></script>
 <style>{{.Site.InlineCSS}}</style>
@@ -40,6 +52,14 @@
         <div class="segmented">
           <button type="button" data-action="theme" data-theme="light" aria-pressed="false">日间</button>
           <button type="button" data-action="theme" data-theme="dark" aria-pressed="false">夜间</button>
+          <button type="button" data-action="theme" data-theme="auto" aria-pressed="false">跟随系统</button>
+        </div>
+      </div>
+      <div class="setting-group">
+        <p class="setting-label">我的阅读</p>
+        <div class="setting-links">
+          <a href="/bookmarks/">我的收藏</a>
+          <a href="/recent/">最近阅读</a>
         </div>
       </div>
     </div>
@@ -73,6 +93,7 @@
       <a class="admin-nav-link{{if or (eq .Active "import") (eq .Active "/admin/import")}} is-active{{end}}" href="/admin/import"{{if or (eq .Active "import") (eq .Active "/admin/import")}} aria-current="page"{{end}}>圣经导入</a>
       <a class="admin-nav-link{{if or (eq .Active "prompts") (eq .Active "/admin/prompts")}} is-active{{end}}" href="/admin/prompts"{{if or (eq .Active "prompts") (eq .Active "/admin/prompts")}} aria-current="page"{{end}}>提示词</a>
       <a class="admin-nav-link{{if or (eq .Active "ai-results") (eq .Active "results") (eq .Active "/admin/ai-results")}} is-active{{end}}" href="/admin/ai-results"{{if or (eq .Active "ai-results") (eq .Active "results") (eq .Active "/admin/ai-results")}} aria-current="page"{{end}}>AI 结果</a>
+      <a class="admin-nav-link{{if eq .Active "audit"}} is-active{{end}}" href="/admin/audit"{{if eq .Active "audit"}} aria-current="page"{{end}}>审计日志</a>
     </nav>
     <div class="admin-user">
       <span class="admin-username">{{.AdminUser}}</span>

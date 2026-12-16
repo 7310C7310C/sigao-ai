@@ -120,7 +120,7 @@ func TestListAIResponsesOmitsHeavyColumns(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("save response: %v", err)
 	}
-	rows, total, err := st.ListAIResponses(ctx, "", 1, 50)
+	rows, total, err := st.ListAIResponses(ctx, "", "", 1, 50)
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}

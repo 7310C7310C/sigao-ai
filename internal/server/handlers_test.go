@@ -595,3 +595,51 @@ func activeCtxID(t *testing.T, env *handlerTestEnv, name string) int64 {
 	t.Fatalf("prompt %q not found", name)
 	return 0
 }
+
+func TestAdminAuditResultsFilterAndPromptPreview(t *testing.T) {
+	env := newHandlerTestEnv(t)
+	session, _ := loginHandlerTestAdmin(t, env)
+	cookies := []*http.Cookie{session}
+	ctx := context.Background()
+
+	// Audit log page lists the login action recorded above.
+	audit := env.do(http.MethodGet, "https://sigao.app/admin/audit", nil, cookies, "")
+	if audit.Code != http.StatusOK || !strings.Contains(audit.Body.String(), "审计日志") || !strings.Contains(audit.Body.String(), "login") {
+		t.Fatalf("GET /admin/audit status=%d body=%s", audit.Code, audit.Body.String())
+	}
+
+	// Seed one AI response per book and verify the book filter.
+	if _, err := env.st.SaveAIResponse(ctx, &model.AIResponse{
+		BookID: 1, Chapter: 1, FunctionType: "summary", Lang: "zh", InputHash: "in1", PromptHash: "p1",
+		Model: "m", ContentMD: "genesis", ContentHTML: "<p>genesis</p>", CitationsJSON: "[]",
+	}); err != nil {
+		t.Fatalf("save genesis response: %v", err)
+	}
+	if _, err := env.st.SaveAIResponse(ctx, &model.AIResponse{
+		BookID: 2, Chapter: 1, FunctionType: "history", Lang: "zh", InputHash: "in2", PromptHash: "p2",
+		Model: "m", ContentMD: "matthew", ContentHTML: "<p>matthew</p>", CitationsJSON: "[]",
+	}); err != nil {
+		t.Fatalf("save matthew response: %v", err)
+	}
+	filtered := env.do(http.MethodGet, "https://sigao.app/admin/ai-results?book=genesis&fn=summary", nil, cookies, "")
+	body := filtered.Body.String()
+	if filtered.Code != http.StatusOK || !strings.Contains(body, "创世纪") || strings.Contains(body, "玛窦福音 第 1 章") {
+		t.Fatalf("book filter failed status=%d body=%s", filtered.Code, body)
+	}
+
+	// Prompt preview renders the combined prompt with the selected chapter.
+	prompt, err := env.st.FunctionPrompt(ctx, "summary", "zh")
+	if err != nil {
+		t.Fatalf("active summary prompt: %v", err)
+	}
+	preview := env.do(http.MethodGet, "https://sigao.app/admin/prompts/"+strconv.FormatInt(prompt.ID, 10)+"/preview?book=genesis&chapter=1", nil, cookies, "")
+	pbody := preview.Body.String()
+	if preview.Code != http.StatusOK {
+		t.Fatalf("GET prompt preview status=%d body=%s", preview.Code, preview.Body.String())
+	}
+	for _, want := range []string{"最终提示词", "起初，天主创造天地。", "创世纪 第 1 章"} {
+		if !strings.Contains(pbody, want) {
+			t.Errorf("prompt preview missing %q", want)
+		}
+	}
+}

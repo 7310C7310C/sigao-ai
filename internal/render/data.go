@@ -65,6 +65,7 @@ type BookPage struct {
 	Title     string
 	Canonical string
 	Book      *model.Book
+	Intro     *BookIntro
 	Chapters  []ChapterLink
 	PrevBook  *model.Book
 	NextBook  *model.Book
@@ -92,6 +93,20 @@ type RecentPage struct {
 	Site      Site
 	Title     string
 	Canonical string
+}
+
+// BookmarksPage is the data for templates/bookmarks.html.
+type BookmarksPage struct {
+	Site      Site
+	Title     string
+	Canonical string
+}
+
+// BookOption is a selectable book in search/admin filter controls.
+type BookOption struct {
+	Slug      string
+	Name      string
+	Testament string
 }
 
 // HighlightPart is a text fragment with an optional match flag for search highlighting.
@@ -123,35 +138,41 @@ type SearchVerseHit struct {
 
 // SearchPage is the data for templates/search.html.
 type SearchPage struct {
-	Site       Site
-	Title      string
-	Canonical  string
-	Query      string
-	Books      []SearchBookHit
-	Verses     []SearchVerseHit
-	Total      int
-	Page       int
-	PerPage    int
-	TotalPages int
-	HasPrev    bool
-	HasNext    bool
-	PrevURL    string
-	NextURL    string
-	HasResults bool
+	Site            Site
+	Title           string
+	Canonical       string
+	Query           string
+	Books           []SearchBookHit
+	Verses          []SearchVerseHit
+	BookOptions     []BookOption
+	FilterTestament string
+	FilterBook      string
+	Filtered        bool
+	Total           int
+	Page            int
+	PerPage         int
+	TotalPages      int
+	HasPrev         bool
+	HasNext         bool
+	PrevURL         string
+	NextURL         string
+	HasResults      bool
 }
 
 // NotFoundPage is the data for templates/notfound.html.
 type NotFoundPage struct {
-	Site    Site
-	Title   string
-	Message string
+	Site      Site
+	Title     string
+	Canonical string
+	Message   string
 }
 
 // ErrorPage is the data for templates/error.html (dynamic 500 pages).
 type ErrorPage struct {
-	Site    Site
-	Title   string
-	Message string
+	Site      Site
+	Title     string
+	Canonical string
+	Message   string
 }
 
 // --- Admin page data ---
@@ -238,14 +259,47 @@ type AdminResultsPage struct {
 	Results    []model.AIResponse
 	Stats      model.AIStats
 	Usage      model.UsageStats
+	Books      []model.Book
 	Total      int
 	Page       int
 	TotalPages int
 	Filter     string
+	BookFilter string
 	HasPrev    bool
 	HasNext    bool
 	PrevURL    string
 	NextURL    string
+}
+
+// AdminAuditPage is the data for templates/admin/audit.html.
+type AdminAuditPage struct {
+	AdminBase
+	Title      string
+	Entries    []model.AuditEntry
+	Total      int
+	Page       int
+	TotalPages int
+	HasPrev    bool
+	HasNext    bool
+	PrevURL    string
+	NextURL    string
+}
+
+// AdminPromptPreviewPage is the data for templates/admin/prompt_preview.html.
+type AdminPromptPreviewPage struct {
+	AdminBase
+	Title            string
+	Prompt           *model.Prompt
+	Books            []model.Book
+	SelectedBook     *model.Book
+	SelectedBookSlug string
+	Chapter          int
+	ChapterCount     int
+	VersesText       string
+	SystemText       string
+	CombinedPrompt   string
+	IsSystem         bool
+	Error            string
 }
 
 // AdminResultPage is the data for templates/admin/result.html.

@@ -1,0 +1,15 @@
+{
+  "name": "思高小助手",
+  "short_name": "思高",
+  "description": "天主教思高圣经在线阅读、全文搜索与 AI 读经辅助",
+  "lang": "zh-CN",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f8f2ea",
+  "theme_color": "#7c1f2d",
+  "icons": [
+    {"src": "/assets/icon-192.png?v=1", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+    {"src": "/assets/icon-512.png?v=1", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ]
+}

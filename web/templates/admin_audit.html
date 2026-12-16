@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+{{template "admin_head" .}}
+</head>
+<body class="admin-body">
+{{template "admin_nav" .}}
+{{template "admin_flash" .}}
+<main class="admin-container">
+  <div class="admin-page-head">
+    <div>
+      <h1>审计日志</h1>
+      <p class="muted">记录管理员登录、导入、提示词修改与 AI 缓存清理等操作，共 {{.Total}} 条。</p>
+    </div>
+  </div>
+
+  <section class="card" aria-labelledby="audit-list-title">
+    <h2 id="audit-list-title">操作记录</h2>
+    {{if .Entries}}
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>时间</th>
+            <th>操作</th>
+            <th>详情</th>
+            <th>IP</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .Entries}}
+          <tr>
+            <td class="cell-num">{{.ID}}</td>
+            <td class="cell-nowrap">{{.At.Format "2006-01-02 15:04:05"}}</td>
+            <td><code>{{.Action}}</code></td>
+            <td>{{.Detail}}</td>
+            <td class="cell-model">{{.IP}}</td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    {{else}}
+    <p class="muted">暂无审计日志。</p>
+    {{end}}
+
+    {{if or .HasPrev .HasNext}}
+    <nav class="pagination" aria-label="审计日志分页">
+      {{if .HasPrev}}<a class="btn btn-ghost btn-sm" href="{{.PrevURL}}" rel="prev">← 上一页</a>{{else}}<span class="btn btn-ghost btn-sm disabled" aria-disabled="true">← 上一页</span>{{end}}
+      <span class="page-info">第 {{.Page}} / {{.TotalPages}} 页 · 共 {{.Total}} 条</span>
+      {{if .HasNext}}<a class="btn btn-ghost btn-sm" href="{{.NextURL}}" rel="next">下一页 →</a>{{else}}<span class="btn btn-ghost btn-sm disabled" aria-disabled="true">下一页 →</span>{{end}}
+    </nav>
+    {{end}}
+  </section>
+</main>
+<script src="{{.Site.AdminJS}}" defer></script>
+</body>
+</html>

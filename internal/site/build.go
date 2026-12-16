@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html"
 	"os"
 	"path/filepath"
 	"sort"
@@ -109,14 +110,24 @@ func (b *Builder) Build(ctx context.Context) (BuildResult, error) {
 		return BuildResult{}, fmt.Errorf("load static assets: %w", err)
 	}
 	for name, content := range assets {
+		if name == "sw.js" {
+			// The service worker must live at the site root to control all pages.
+			if err := out.write("sw.js", content, true); err != nil {
+				return BuildResult{}, err
+			}
+			continue
+		}
 		compress := strings.HasSuffix(name, ".css") || strings.HasSuffix(name, ".js") || strings.HasSuffix(name, ".svg")
 		if err := out.write(filepath.Join("assets", name), content, compress); err != nil {
 			return BuildResult{}, err
 		}
 	}
-	if err := out.write("robots.txt", []byte("User-agent: *\nDisallow: /\n"), false); err != nil {
+	siteBase := strings.TrimRight(site.URL, "/")
+	robots := "User-agent: *\nAllow: /\nSitemap: " + siteBase + "/sitemap.xml\n"
+	if err := out.write("robots.txt", []byte(robots), false); err != nil {
 		return BuildResult{}, err
 	}
+	var sitemapPaths []string
 
 	books, err := b.st.Books(ctx)
 	if err != nil {
@@ -143,6 +154,7 @@ func (b *Builder) Build(ctx context.Context) (BuildResult, error) {
 	if err := writePage("index.html", "home.html", home); err != nil {
 		return BuildResult{}, err
 	}
+	sitemapPaths = append(sitemapPaths, "/")
 
 	// Recent reading shell.
 	if err := writePage("recent/index.html", "recent.html", render.RecentPage{
@@ -152,6 +164,17 @@ func (b *Builder) Build(ctx context.Context) (BuildResult, error) {
 	}); err != nil {
 		return BuildResult{}, err
 	}
+	sitemapPaths = append(sitemapPaths, "/recent/")
+
+	// Local bookmarks shell.
+	if err := writePage("bookmarks/index.html", "bookmarks.html", render.BookmarksPage{
+		Site:      site,
+		Title:     "我的收藏 · 思高小助手",
+		Canonical: site.URL + "/bookmarks/",
+	}); err != nil {
+		return BuildResult{}, err
+	}
+	sitemapPaths = append(sitemapPaths, "/bookmarks/")
 
 	// Book pages and chapter pages. Public button names are fixed so prompt
 	// management variants never change the four visible labels.
@@ -173,6 +196,7 @@ func (b *Builder) Build(ctx context.Context) (BuildResult, error) {
 			Title:     fmt.Sprintf("%s · 思高小助手", bk.Name),
 			Canonical: fmt.Sprintf("%s/book/%s/", site.URL, bk.Slug),
 			Book:      &books[i],
+			Intro:     render.BookIntroFor(bk.Slug),
 			Chapters:  links,
 		}
 		if p := prevActiveBook(activeBooks, bk.ID); p != nil {
@@ -184,6 +208,7 @@ func (b *Builder) Build(ctx context.Context) (BuildResult, error) {
 		if err := writePage(filepath.Join("book", bk.Slug, "index.html"), "book.html", bp); err != nil {
 			return BuildResult{}, err
 		}
+		sitemapPaths = append(sitemapPaths, fmt.Sprintf("/book/%s/", bk.Slug))
 
 		for _, ch := range chapters {
 			if err := ctx.Err(); err != nil {
@@ -219,6 +244,7 @@ func (b *Builder) Build(ctx context.Context) (BuildResult, error) {
 			if err := writePage(filepath.Join("book", bk.Slug, fmt.Sprintf("%d", ch), "index.html"), "chapter.html", cp); err != nil {
 				return BuildResult{}, err
 			}
+			sitemapPaths = append(sitemapPaths, fmt.Sprintf("/book/%s/%d/", bk.Slug, ch))
 		}
 	}
 
@@ -228,6 +254,20 @@ func (b *Builder) Build(ctx context.Context) (BuildResult, error) {
 		Title:   "页面不存在 · 思高小助手",
 		Message: "抱歉，您访问的页面不存在。",
 	}); err != nil {
+		return BuildResult{}, err
+	}
+
+	// Sitemap for public pages.
+	var sm strings.Builder
+	sm.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\n")
+	sm.WriteString(`<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">` + "\n")
+	for _, u := range sitemapPaths {
+		sm.WriteString("<url><loc>")
+		sm.WriteString(html.EscapeString(siteBase + u))
+		sm.WriteString("</loc></url>\n")
+	}
+	sm.WriteString("</urlset>\n")
+	if err := out.write("sitemap.xml", []byte(sm.String()), false); err != nil {
 		return BuildResult{}, err
 	}
 
