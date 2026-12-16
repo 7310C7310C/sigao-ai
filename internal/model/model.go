@@ -114,3 +114,29 @@ type UsageStats struct {
 	Calls  int    `json:"calls"`
 	Tokens int    `json:"tokens"`
 }
+
+// FunctionName returns the fixed public display name for one of the four AI
+// reading functions. Prompt management can rename prompt variants internally
+// without changing the four public button labels.
+func FunctionName(fn string) string {
+	switch fn {
+	case "summary":
+		return "经文总结"
+	case "history":
+		return "历史背景"
+	case "saints":
+		return "圣人诠释"
+	case "prayer":
+		return "祈祷指引"
+	default:
+		return fn
+	}
+}
+
+// FunctionLabel returns a display label for admin prompt lists.
+func (p Prompt) FunctionLabel() string {
+	if p.Type == "system" {
+		return "系统提示词"
+	}
+	return FunctionName(p.FunctionType)
+}

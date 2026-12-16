@@ -1477,13 +1477,13 @@ func TestServicePrependsDefaultSystemPromptForUpstream(t *testing.T) {
 	if role != "user" {
 		t.Errorf("role = %q, want user (upstream ignores system role)", role)
 	}
-	if !strings.Contains(content, "你是一位精通天主教教理和思高圣经") || !strings.Contains(content, "不以表格形式展示内容") {
+	if !strings.Contains(content, "你是一位熟悉天主教教理与思高圣经") || !strings.Contains(content, "固定开头由系统添加") || !strings.Contains(content, "不使用表格") {
 		t.Errorf("combined user message missing shared default: %q", content)
 	}
-	if !strings.Contains(content, "三百字以下总结以下经文") {
+	if !strings.Contains(content, "请用 2 至 3 段概括以下经文") {
 		t.Errorf("combined user message missing task: %q", content)
 	}
-	if strings.Count(content, "你是一位精通天主教教理") != 1 {
+	if strings.Count(content, "你是一位熟悉天主教教理与思高圣经") != 1 {
 		t.Errorf("shared persona should appear exactly once: %q", content)
 	}
 }

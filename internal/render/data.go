@@ -219,6 +219,7 @@ type AdminPromptEditPage struct {
 	Title  string
 	Prompt *model.Prompt
 	Error  string
+	IsNew  bool
 }
 
 // AdminResultsPage is the data for templates/admin/results.html.

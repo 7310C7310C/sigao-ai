@@ -9,12 +9,16 @@
 <main class="admin-container">
   <div class="admin-page-head">
     <div>
-      <h1>编辑提示词</h1>
+      <h1>{{if .IsNew}}新增提示词{{else}}编辑提示词{{end}}</h1>
       <p class="muted">
+        {{if .IsNew}}
+        为四个 AI 功能之一新增一个提示词版本；每个功能可保存多个版本，随时选用。
+        {{else}}
         <code>{{.Prompt.Key}}</code> ·
         {{if eq .Prompt.Type "system"}}系统提示词{{else}}功能提示词{{end}}
-        {{if .Prompt.FunctionType}} · {{.Prompt.FunctionType}}{{end}}
+        {{if .Prompt.FunctionType}} · {{.Prompt.FunctionLabel}}{{end}}
         {{if .Prompt.Lang}} · {{.Prompt.Lang}}{{end}}
+        {{end}}
       </p>
     </div>
     <a class="btn btn-ghost" href="/admin/prompts">返回列表</a>
@@ -25,33 +29,54 @@
   {{end}}
 
   <section class="card">
-    <form class="admin-form" method="post" action="/admin/prompts/{{.Prompt.ID}}">
+    <form class="admin-form" method="post" action="{{if .IsNew}}/admin/prompts/new{{else}}/admin/prompts/{{.Prompt.ID}}{{end}}">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
+      {{if .IsNew}}
+      <div class="form-field">
+        <label for="prompt-function">功能</label>
+        <select id="prompt-function" name="function_type" required>
+          <option value="summary"{{if eq .Prompt.FunctionType "summary"}} selected{{end}}>经文总结</option>
+          <option value="history"{{if eq .Prompt.FunctionType "history"}} selected{{end}}>历史背景</option>
+          <option value="saints"{{if eq .Prompt.FunctionType "saints"}} selected{{end}}>圣人诠释</option>
+          <option value="prayer"{{if eq .Prompt.FunctionType "prayer"}} selected{{end}}>祈祷指引</option>
+        </select>
+        <p class="help-text">公开页面的四个按钮名称固定不变；这里决定新提示词用于哪个功能。</p>
+      </div>
+      {{end}}
       <div class="form-field">
         <label for="prompt-name">名称</label>
-        <input id="prompt-name" type="text" name="prompt_name" value="{{.Prompt.Name}}" required maxlength="128">
+        <input id="prompt-name" type="text" name="prompt_name" value="{{.Prompt.Name}}" required maxlength="128" placeholder="例如：经文总结 · 精简版">
       </div>
       <div class="form-field">
         <label for="prompt-template">提示词模板</label>
         <textarea id="prompt-template" name="prompt_template" class="mono-input" rows="20" spellcheck="false" required>{{.Prompt.Template}}</textarea>
-        <p class="help-text">请保留模板中的变量占位符，谨慎修改提示词内容。</p>
+        <p class="help-text">功能提示词必须保留 <code>{verses}</code> 占位符；固定开头由系统自动添加，不需要写进提示词。</p>
       </div>
-      <div class="form-field form-check">
+      <div class="form-field">
+        {{if .IsNew}}
         <label class="check-label" for="prompt-active">
           <input id="prompt-active" type="checkbox" name="is_active" value="1"{{if .Prompt.IsActive}} checked{{end}}>
-          <span>启用此提示词</span>
+          <span>创建后立即选用</span>
         </label>
+        {{else if .Prompt.IsActive}}
+        <input type="hidden" name="is_active" value="1">
+        <p class="muted">当前正在使用。如需切换，请先在列表选用其他提示词。</p>
+        {{else}}
+        <label class="check-label" for="prompt-active">
+          <input id="prompt-active" type="checkbox" name="is_active" value="1">
+          <span>保存后设为当前选用</span>
+        </label>
+        {{end}}
       </div>
       <div class="form-actions">
-        <button type="submit" class="btn btn-primary">保存修改</button>
+        <button type="submit" class="btn btn-primary">{{if .IsNew}}创建提示词{{else}}保存修改{{end}}</button>
         <a class="btn btn-ghost" href="/admin/prompts">返回列表</a>
       </div>
     </form>
   </section>
 
   <p class="muted small">
-    提示词 ID：{{.Prompt.ID}}
-    {{if not .Prompt.UpdatedAt.IsZero}} · 最近更新：{{.Prompt.UpdatedAt.Format "2006-01-02 15:04"}}{{end}}
+    {{if not .IsNew}}提示词 ID：{{.Prompt.ID}}{{if not .Prompt.UpdatedAt.IsZero}} · 最近更新：{{.Prompt.UpdatedAt.Format "2006-01-02 15:04"}}{{end}}{{end}}
   </p>
 </main>
 <script src="{{.Site.AdminJS}}" defer></script>

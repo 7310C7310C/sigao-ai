@@ -153,11 +153,9 @@ func (b *Builder) Build(ctx context.Context) (BuildResult, error) {
 		return BuildResult{}, err
 	}
 
-	// Book pages and chapter pages.
-	aiFunctions, err := b.activeAIFunctions(ctx)
-	if err != nil {
-		return BuildResult{}, err
-	}
+	// Book pages and chapter pages. Public button names are fixed so prompt
+	// management variants never change the four visible labels.
+	aiFunctions := defaultAIFunctions()
 	for i, bk := range books {
 		chapters, err := b.st.Chapters(ctx, bk.ID)
 		if err != nil {
@@ -263,19 +261,13 @@ func (b *Builder) Build(ctx context.Context) (BuildResult, error) {
 	return BuildResult{Release: name, Dir: finalDir, Pages: pages}, nil
 }
 
-func (b *Builder) activeAIFunctions(ctx context.Context) ([]render.AIFunction, error) {
-	prompts, err := b.st.ActiveFunctionPrompts(ctx, "zh")
-	if err != nil {
-		return nil, fmt.Errorf("load prompts: %w", err)
+func defaultAIFunctions() []render.AIFunction {
+	keys := []string{"summary", "history", "saints", "prayer"}
+	out := make([]render.AIFunction, 0, len(keys))
+	for i, key := range keys {
+		out = append(out, render.AIFunction{Key: key, Name: model.FunctionName(key), Order: i + 1})
 	}
-	var out []render.AIFunction
-	for _, p := range prompts {
-		if p.FunctionType == "" {
-			continue
-		}
-		out = append(out, render.AIFunction{Key: p.FunctionType, Name: p.Name, Order: p.OrderIndex})
-	}
-	return out, nil
+	return out
 }
 
 func groupTestaments(books []model.Book) []render.TestamentGroup {

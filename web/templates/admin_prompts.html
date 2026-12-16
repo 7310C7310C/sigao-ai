@@ -10,12 +10,15 @@
   <div class="admin-page-head">
     <div>
       <h1>提示词管理</h1>
-      <p class="muted">管理系统提示词与四个 AI 功能的提示词模板。修改后对新的生成请求生效。</p>
+      <p class="muted">管理系统提示词与四个 AI 功能的提示词版本；同一功能可保存多个版本，随时选用其中一个，新的生成请求立即生效。</p>
     </div>
+    <a class="btn btn-primary" href="/admin/prompts/new">新增提示词</a>
   </div>
 
   <section class="card" aria-labelledby="system-prompts-title">
-    <h2 id="system-prompts-title">系统提示词</h2>
+    <div class="card-head-row">
+      <h2 id="system-prompts-title">系统提示词</h2>
+    </div>
     {{if .SystemPrompts}}
     <div class="table-wrap">
       <table class="admin-table prompts-table">
@@ -23,7 +26,6 @@
           <tr>
             <th>名称</th>
             <th>Key</th>
-            <th>类型</th>
             <th>状态</th>
             <th>模板预览</th>
             <th>操作</th>
@@ -34,16 +36,17 @@
           <tr>
             <td><strong>{{.Name}}</strong>{{if .Lang}} <span class="badge badge-neutral">{{.Lang}}</span>{{end}}</td>
             <td><code>{{.Key}}</code></td>
-            <td>{{if .FunctionType}}<code>{{.FunctionType}}</code>{{else}}<span class="muted">—</span>{{end}}</td>
-            <td>{{if .IsActive}}<span class="badge badge-on">已启用</span>{{else}}<span class="badge badge-off">已停用</span>{{end}}</td>
+            <td>{{if .IsActive}}<span class="badge badge-on">当前使用</span>{{else}}<span class="badge badge-off">备用</span>{{end}}</td>
             <td><div class="prompt-preview">{{.Template}}</div></td>
             <td>
               <div class="cell-actions">
                 <a class="btn btn-sm btn-ghost" href="/admin/prompts/{{.ID}}">编辑</a>
-                <form method="post" action="/admin/prompts/{{.ID}}/toggle" class="inline-form">
+                {{if not .IsActive}}
+                <form method="post" action="/admin/prompts/{{.ID}}/activate" class="inline-form">
                   <input type="hidden" name="csrf" value="{{$.CSRF}}">
-                  <button type="submit" class="btn btn-sm {{if .IsActive}}btn-ghost{{else}}btn-primary{{end}}">{{if .IsActive}}停用{{else}}启用{{end}}</button>
+                  <button type="submit" class="btn btn-sm btn-primary">选用</button>
                 </form>
+                {{end}}
               </div>
             </td>
           </tr>
@@ -57,7 +60,10 @@
   </section>
 
   <section class="card" aria-labelledby="function-prompts-title">
-    <h2 id="function-prompts-title">功能提示词</h2>
+    <div class="card-head-row">
+      <h2 id="function-prompts-title">功能提示词</h2>
+      <a class="btn btn-sm btn-primary" href="/admin/prompts/new">新增提示词</a>
+    </div>
     {{if .FunctionPrompts}}
     <div class="table-wrap">
       <table class="admin-table prompts-table">
@@ -65,7 +71,7 @@
           <tr>
             <th>名称</th>
             <th>Key</th>
-            <th>功能类型</th>
+            <th>功能</th>
             <th>状态</th>
             <th>模板预览</th>
             <th>操作</th>
@@ -76,15 +82,21 @@
           <tr>
             <td><strong>{{.Name}}</strong>{{if .Lang}} <span class="badge badge-neutral">{{.Lang}}</span>{{end}}</td>
             <td><code>{{.Key}}</code></td>
-            <td>{{if .FunctionType}}<span class="badge badge-fn">{{.FunctionType}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
-            <td>{{if .IsActive}}<span class="badge badge-on">已启用</span>{{else}}<span class="badge badge-off">已停用</span>{{end}}</td>
+            <td><span class="badge badge-fn">{{.FunctionLabel}}</span></td>
+            <td>{{if .IsActive}}<span class="badge badge-on">当前使用</span>{{else}}<span class="badge badge-off">备用</span>{{end}}</td>
             <td><div class="prompt-preview">{{.Template}}</div></td>
             <td>
               <div class="cell-actions">
                 <a class="btn btn-sm btn-ghost" href="/admin/prompts/{{.ID}}">编辑</a>
-                <form method="post" action="/admin/prompts/{{.ID}}/toggle" class="inline-form">
+                {{if not .IsActive}}
+                <form method="post" action="/admin/prompts/{{.ID}}/activate" class="inline-form">
                   <input type="hidden" name="csrf" value="{{$.CSRF}}">
-                  <button type="submit" class="btn btn-sm {{if .IsActive}}btn-ghost{{else}}btn-primary{{end}}">{{if .IsActive}}停用{{else}}启用{{end}}</button>
+                  <button type="submit" class="btn btn-sm btn-primary">选用</button>
+                </form>
+                {{end}}
+                <form method="post" action="/admin/prompts/{{.ID}}/delete" class="inline-form" data-confirm="确定删除提示词「{{.Name}}」吗？该功能至少保留一个提示词。">
+                  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                  <button type="submit" class="btn btn-sm btn-danger">删除</button>
                 </form>
               </div>
             </td>

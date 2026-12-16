@@ -206,7 +206,9 @@ func (s *Store) SearchData(ctx context.Context) ([]model.Book, []model.SearchVer
 func (s *Store) AllPrompts(ctx context.Context) ([]model.Prompt, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT id, prompt_key, prompt_name, prompt_type, prompt_template,
 		function_type, lang, is_active, order_index, created_at, updated_at
-		FROM ai_prompts ORDER BY CASE prompt_type WHEN 'system' THEN 0 ELSE 1 END, order_index, id`)
+		FROM ai_prompts ORDER BY CASE prompt_type WHEN 'system' THEN 0 ELSE 1 END,
+			CASE function_type WHEN 'summary' THEN 0 WHEN 'history' THEN 1 WHEN 'saints' THEN 2 WHEN 'prayer' THEN 3 ELSE 9 END,
+			is_active DESC, order_index, id`)
 	if err != nil {
 		return nil, err
 	}
@@ -307,9 +309,29 @@ func (s *Store) FunctionPrompt(ctx context.Context, fn, lang string) (*model.Pro
 	return scanPrompt(row)
 }
 
-// UpdatePrompt updates name, template and active flag.
+// UpdatePrompt updates name, template and active flag. Selecting a prompt
+// active deactivates other prompts in the same type/function/language group.
 func (s *Store) UpdatePrompt(ctx context.Context, id int64, name, template string, active bool) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE ai_prompts SET prompt_name = ?, prompt_template = ?, is_active = ?, updated_at = datetime('now') WHERE id = ?`,
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var typ, fn, lang string
+	err = tx.QueryRowContext(ctx, `SELECT prompt_type, function_type, lang FROM ai_prompts WHERE id = ?`, id).Scan(&typ, &fn, &lang)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if active {
+		if _, err := tx.ExecContext(ctx, `UPDATE ai_prompts SET is_active = 0, updated_at = datetime('now')
+			WHERE id <> ? AND prompt_type = ? AND function_type = ? AND lang = ?`, id, typ, fn, lang); err != nil {
+			return err
+		}
+	}
+	res, err := tx.ExecContext(ctx, `UPDATE ai_prompts SET prompt_name = ?, prompt_template = ?, is_active = ?, updated_at = datetime('now') WHERE id = ?`,
 		name, template, boolInt(active), id)
 	if err != nil {
 		return err
@@ -318,20 +340,47 @@ func (s *Store) UpdatePrompt(ctx context.Context, id int64, name, template strin
 	if n == 0 {
 		return ErrNotFound
 	}
-	return nil
+	return tx.Commit()
 }
 
-// TogglePrompt flips the active flag.
+// TogglePrompt flips the active flag, keeping at most one active prompt per
+// group and refusing to disable the last active prompt of a group.
 func (s *Store) TogglePrompt(ctx context.Context, id int64) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE ai_prompts SET is_active = NOT is_active, updated_at = datetime('now') WHERE id = ?`, id)
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	n, _ := res.RowsAffected()
-	if n == 0 {
+	defer tx.Rollback()
+	var typ, fn, lang string
+	var active int
+	err = tx.QueryRowContext(ctx, `SELECT prompt_type, function_type, lang, is_active FROM ai_prompts WHERE id = ?`, id).Scan(&typ, &fn, &lang, &active)
+	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	}
-	return nil
+	if err != nil {
+		return err
+	}
+	if active == 0 {
+		if _, err := tx.ExecContext(ctx, `UPDATE ai_prompts SET is_active = 0, updated_at = datetime('now')
+			WHERE id <> ? AND prompt_type = ? AND function_type = ? AND lang = ?`, id, typ, fn, lang); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE ai_prompts SET is_active = 1, updated_at = datetime('now') WHERE id = ?`, id); err != nil {
+			return err
+		}
+	} else {
+		var others int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM ai_prompts WHERE id <> ? AND prompt_type = ? AND function_type = ? AND lang = ? AND is_active = 1`, id, typ, fn, lang).Scan(&others); err != nil {
+			return err
+		}
+		if others == 0 {
+			return ErrLastPrompt
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE ai_prompts SET is_active = 0, updated_at = datetime('now') WHERE id = ?`, id); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // FindAIResponse looks up the newest valid cached answer for exact hashes.

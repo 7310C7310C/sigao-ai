@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -28,6 +29,7 @@ var handlerTestCSRFRE = regexp.MustCompile(`name="csrf" value="([^"]+)"`)
 type handlerTestEnv struct {
 	cfg     *config.Config
 	handler http.Handler
+	st      *store.Store
 }
 
 func newHandlerTestEnv(t *testing.T) *handlerTestEnv {
@@ -112,7 +114,7 @@ func newHandlerTestEnv(t *testing.T) *handlerTestEnv {
 	if err != nil {
 		t.Fatalf("server.New: %v", err)
 	}
-	return &handlerTestEnv{cfg: cfg, handler: srv.Handler()}
+	return &handlerTestEnv{cfg: cfg, handler: srv.Handler(), st: st}
 }
 
 func (e *handlerTestEnv) do(method, target string, body io.Reader, cookies []*http.Cookie, contentType string) *httptest.ResponseRecorder {
@@ -423,4 +425,121 @@ func TestAIGenerateStreamsHTMLSnapshotsWithoutVerifiedText(t *testing.T) {
 	if strings.Contains(doneHTML[0], "Verified Bible text") {
 		t.Fatalf("done html contains verified Scripture: %q", doneHTML[0])
 	}
+}
+
+func loginHandlerTestAdmin(t *testing.T, env *handlerTestEnv) (*http.Cookie, string) {
+	t.Helper()
+	loginPage := env.do(http.MethodGet, "https://sigao.app/admin/login", nil, nil, "")
+	if loginPage.Code != http.StatusOK {
+		t.Fatalf("GET login status = %d", loginPage.Code)
+	}
+	loginCSRF := handlerTestCSRF(t, loginPage.Body.String())
+	form := url.Values{
+		"username": {"admin"},
+		"password": {env.cfg.AdminPass},
+		"csrf":     {loginCSRF},
+	}
+	rec := env.do(http.MethodPost, "https://sigao.app/admin/login", strings.NewReader(form.Encode()), nil, "application/x-www-form-urlencoded")
+	if rec.Code != http.StatusSeeOther && rec.Code != http.StatusFound {
+		t.Fatalf("login status = %d body=%s", rec.Code, rec.Body.String())
+	}
+	var session *http.Cookie
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == sessionCookie {
+			session = c
+		}
+	}
+	if session == nil {
+		t.Fatal("login did not set session cookie")
+	}
+	dash := env.do(http.MethodGet, "https://sigao.app/admin/prompts", nil, []*http.Cookie{session}, "")
+	if dash.Code != http.StatusOK {
+		t.Fatalf("GET admin prompts status = %d", dash.Code)
+	}
+	return session, handlerTestCSRF(t, dash.Body.String())
+}
+
+func TestAdminPromptManagementCRUD(t *testing.T) {
+	env := newHandlerTestEnv(t)
+	session, csrf := loginHandlerTestAdmin(t, env)
+	cookies := []*http.Cookie{session}
+
+	// List page shows the new-prompt entry point.
+	list := env.do(http.MethodGet, "https://sigao.app/admin/prompts", nil, cookies, "")
+	if !strings.Contains(list.Body.String(), "新增提示词") || !strings.Contains(list.Body.String(), "经文总结") {
+		t.Fatal("prompt list missing management UI")
+	}
+	newPage := env.do(http.MethodGet, "https://sigao.app/admin/prompts/new", nil, cookies, "")
+	if newPage.Code != http.StatusOK || !strings.Contains(newPage.Body.String(), `name="function_type"`) {
+		t.Fatalf("new prompt page status=%d", newPage.Code)
+	}
+
+	ctx := context.Background()
+	before, err := env.st.FunctionPrompt(ctx, "summary", "zh")
+	if err != nil {
+		t.Fatalf("initial summary prompt: %v", err)
+	}
+	// Create active custom prompt.
+	create := url.Values{
+		"csrf":            {csrf},
+		"function_type":   {"summary"},
+		"prompt_name":     {"测试总结"},
+		"prompt_template": {"测试模板：\n\n{verses}"},
+		"is_active":       {"1"},
+	}
+	rec := env.do(http.MethodPost, "https://sigao.app/admin/prompts/new", strings.NewReader(create.Encode()), cookies, "application/x-www-form-urlencoded")
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("create prompt status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	active, err := env.st.FunctionPrompt(ctx, "summary", "zh")
+	if err != nil || active.Name != "测试总结" || active.Key == before.Key {
+		t.Fatalf("created prompt not active: %+v err=%v", active, err)
+	}
+	// Switch back to original prompt through the activate endpoint.
+	act := url.Values{"csrf": {csrf}}
+	rec = env.do(http.MethodPost, "https://sigao.app/admin/prompts/"+strconv.FormatInt(before.ID, 10)+"/activate", strings.NewReader(act.Encode()), cookies, "application/x-www-form-urlencoded")
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("activate prompt status=%d", rec.Code)
+	}
+	active, _ = env.st.FunctionPrompt(ctx, "summary", "zh")
+	if active.ID != before.ID {
+		t.Fatalf("activate did not switch active: %+v", active)
+	}
+	// Edit the custom prompt to update its name/template (inactive save).
+	edit := url.Values{
+		"csrf":            {csrf},
+		"prompt_name":     {"测试总结改"},
+		"prompt_template": {"测试模板改：\n\n{verses}"},
+	}
+	rec = env.do(http.MethodPost, "https://sigao.app/admin/prompts/"+strconv.FormatInt(activeCtxID(t, env, "测试总结"), 10), strings.NewReader(edit.Encode()), cookies, "application/x-www-form-urlencoded")
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("edit prompt status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if p, err := env.st.PromptByID(ctx, activeCtxID(t, env, "测试总结改")); err != nil || p.Template != "测试模板改：\n\n{verses}" {
+		t.Fatalf("edit not saved: %+v err=%v", p, err)
+	}
+	// Deleting the active original selects another prompt; deleting last remaining fails.
+	rec = env.do(http.MethodPost, "https://sigao.app/admin/prompts/"+strconv.FormatInt(before.ID, 10)+"/delete", strings.NewReader(act.Encode()), cookies, "application/x-www-form-urlencoded")
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("delete active status=%d", rec.Code)
+	}
+	remain, err := env.st.FunctionPrompt(ctx, "summary", "zh")
+	if err != nil || remain.ID == before.ID {
+		t.Fatalf("active after delete: %+v err=%v", remain, err)
+	}
+}
+
+func activeCtxID(t *testing.T, env *handlerTestEnv, name string) int64 {
+	t.Helper()
+	all, err := env.st.AllPrompts(context.Background())
+	if err != nil {
+		t.Fatalf("list prompts: %v", err)
+	}
+	for _, p := range all {
+		if p.Name == name {
+			return p.ID
+		}
+	}
+	t.Fatalf("prompt %q not found", name)
+	return 0
 }

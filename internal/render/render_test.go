@@ -293,3 +293,23 @@ func TestPublicPagesHaveNoFooter(t *testing.T) {
 		}
 	}
 }
+
+func TestAdminPromptNewTemplate(t *testing.T) {
+	r, err := render.New()
+	if err != nil {
+		t.Fatalf("render.New: %v", err)
+	}
+	site := r.Site(&config.Config{SiteURL: "https://sigao.app"})
+	prompt := &model.Prompt{Type: "function", FunctionType: "summary", Lang: "zh", IsActive: true}
+	base := render.AdminBase{Site: site, AdminUser: "admin", CSRF: "tok", Active: "prompts", LoggedIn: true}
+	out, err := r.RenderBytes("admin_prompt_edit.html", render.AdminPromptEditPage{AdminBase: base, Title: "新增提示词", Prompt: prompt, IsNew: true})
+	if err != nil {
+		t.Fatalf("render new prompt: %v", err)
+	}
+	html := string(out)
+	for _, want := range []string{`action="/admin/prompts/new"`, `name="function_type"`, `value="summary"`, `创建后立即选用`, `name="prompt_template"`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("new prompt page missing %q", want)
+		}
+	}
+}

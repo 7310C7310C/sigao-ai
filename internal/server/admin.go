@@ -371,6 +371,86 @@ func parsePathID(r *http.Request) (int64, bool) {
 	return id, true
 }
 
+func validAIFunctionType(fn string) bool {
+	switch fn {
+	case "summary", "history", "saints", "prayer":
+		return true
+	}
+	return false
+}
+
+func promptValidationError(promptType, name, template string) string {
+	if strings.TrimSpace(name) == "" || strings.TrimSpace(template) == "" {
+		return "名称和提示词内容不能为空"
+	}
+	if len(name) > 128 || len(template) > 20000 {
+		return "名称或模板过长"
+	}
+	if promptType == "function" && !strings.Contains(template, "{verses}") {
+		return "功能提示词模板必须包含 {verses} 占位符"
+	}
+	return ""
+}
+
+func (s *Server) renderPromptEdit(w http.ResponseWriter, r *http.Request, status int, prompt *model.Prompt, isNew bool, msg string) {
+	title := "编辑提示词"
+	if isNew {
+		title = "新增提示词"
+	}
+	data := render.AdminPromptEditPage{
+		AdminBase: s.adminBase(r, "prompts", w),
+		Title:     title,
+		Prompt:    prompt,
+		Error:     msg,
+		IsNew:     isNew,
+	}
+	s.renderAdmin(w, r, status, "admin_prompt_edit.html", data)
+}
+
+func (s *Server) handleAdminPromptNewGet(w http.ResponseWriter, r *http.Request) {
+	fn := strings.TrimSpace(r.URL.Query().Get("function"))
+	if !validAIFunctionType(fn) {
+		fn = "summary"
+	}
+	prompt := &model.Prompt{
+		Type:         "function",
+		FunctionType: fn,
+		Lang:         "zh",
+		IsActive:     true,
+	}
+	s.renderPromptEdit(w, r, http.StatusOK, prompt, true, "")
+}
+
+func (s *Server) handleAdminPromptNewPost(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 512<<10)
+	if err := r.ParseForm(); err != nil || !s.checkCSRF(r) {
+		http.Error(w, "CSRF 校验失败", http.StatusForbidden)
+		return
+	}
+	fn := strings.TrimSpace(r.FormValue("function_type"))
+	name := strings.TrimSpace(r.FormValue("prompt_name"))
+	template := r.FormValue("prompt_template")
+	active := r.FormValue("is_active") == "1"
+	prompt := &model.Prompt{Type: "function", FunctionType: fn, Lang: "zh", Name: name, Template: template, IsActive: active}
+	if !validAIFunctionType(fn) {
+		s.renderPromptEdit(w, r, http.StatusBadRequest, prompt, true, "功能类型无效")
+		return
+	}
+	if msg := promptValidationError("function", name, template); msg != "" {
+		s.renderPromptEdit(w, r, http.StatusBadRequest, prompt, true, msg)
+		return
+	}
+	id, err := s.st.CreateFunctionPrompt(r.Context(), fn, name, template, active)
+	if err != nil {
+		log.Printf("[error] create prompt: %v", err)
+		s.renderPromptEdit(w, r, http.StatusInternalServerError, prompt, true, "创建失败，请重试")
+		return
+	}
+	s.st.Audit(r.Context(), "prompt_create", "id="+strconv.FormatInt(id, 10)+" fn="+fn, requestIP(r))
+	s.setFlash(w, r, "提示词已创建，新的生成请求立即生效", "success")
+	http.Redirect(w, r, "/admin/prompts", http.StatusSeeOther)
+}
+
 func (s *Server) handleAdminPromptEditGet(w http.ResponseWriter, r *http.Request) {
 	id, ok := parsePathID(r)
 	if !ok {
@@ -387,12 +467,7 @@ func (s *Server) handleAdminPromptEditGet(w http.ResponseWriter, r *http.Request
 		http.Error(w, "读取提示词失败", http.StatusInternalServerError)
 		return
 	}
-	data := render.AdminPromptEditPage{
-		AdminBase: s.adminBase(r, "prompts", w),
-		Title:     "编辑提示词",
-		Prompt:    prompt,
-	}
-	s.renderAdmin(w, r, http.StatusOK, "admin_prompt_edit.html", data)
+	s.renderPromptEdit(w, r, http.StatusOK, prompt, false, "")
 }
 
 func (s *Server) handleAdminPromptEditPost(w http.ResponseWriter, r *http.Request) {
@@ -406,37 +481,29 @@ func (s *Server) handleAdminPromptEditPost(w http.ResponseWriter, r *http.Reques
 		http.Error(w, "CSRF 校验失败", http.StatusForbidden)
 		return
 	}
+	prompt, err := s.st.PromptByID(r.Context(), id)
+	if errors.Is(err, store.ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		log.Printf("[error] get prompt: %v", err)
+		http.Error(w, "读取提示词失败", http.StatusInternalServerError)
+		return
+	}
 	name := strings.TrimSpace(r.FormValue("prompt_name"))
 	template := r.FormValue("prompt_template")
 	active := r.FormValue("is_active") == "1"
-	if name == "" || template == "" {
-		prompt, _ := s.st.PromptByID(r.Context(), id)
-		if prompt == nil {
-			http.NotFound(w, r)
-			return
-		}
-		data := render.AdminPromptEditPage{
-			AdminBase: s.adminBase(r, "prompts", w),
-			Title:     "编辑提示词",
-			Prompt:    prompt,
-			Error:     "名称和提示词内容不能为空",
-		}
-		s.renderAdmin(w, r, http.StatusBadRequest, "admin_prompt_edit.html", data)
+	updated := *prompt
+	updated.Name = name
+	updated.Template = template
+	updated.IsActive = active
+	if prompt.IsActive && !active {
+		s.renderPromptEdit(w, r, http.StatusBadRequest, &updated, false, "当前使用的提示词不能直接停用，请先在列表中选用其他提示词")
 		return
 	}
-	if len(name) > 128 || len(template) > 20000 {
-		prompt, _ := s.st.PromptByID(r.Context(), id)
-		if prompt == nil {
-			http.NotFound(w, r)
-			return
-		}
-		data := render.AdminPromptEditPage{
-			AdminBase: s.adminBase(r, "prompts", w),
-			Title:     "编辑提示词",
-			Prompt:    prompt,
-			Error:     "名称或模板过长",
-		}
-		s.renderAdmin(w, r, http.StatusBadRequest, "admin_prompt_edit.html", data)
+	if msg := promptValidationError(prompt.Type, name, template); msg != "" {
+		s.renderPromptEdit(w, r, http.StatusBadRequest, &updated, false, msg)
 		return
 	}
 	if err := s.st.UpdatePrompt(r.Context(), id, name, template, active); err != nil {
@@ -445,16 +512,11 @@ func (s *Server) handleAdminPromptEditPost(w http.ResponseWriter, r *http.Reques
 			return
 		}
 		log.Printf("[error] update prompt: %v", err)
-		http.Error(w, "保存失败", http.StatusInternalServerError)
+		s.renderPromptEdit(w, r, http.StatusInternalServerError, &updated, false, "保存失败，请重试")
 		return
 	}
 	s.st.Audit(r.Context(), "prompt_update", "id="+strconv.FormatInt(id, 10), requestIP(r))
-	if err := s.rebuildAll(); err != nil {
-		log.Printf("[error] rebuild after prompt update: %v", err)
-		s.setFlash(w, r, "提示词已保存，但静态站重建失败："+err.Error(), "warning")
-	} else {
-		s.setFlash(w, r, "提示词已保存，缓存将按新提示词自动失效", "success")
-	}
+	s.setFlash(w, r, "提示词已保存，新的生成请求立即生效", "success")
 	http.Redirect(w, r, "/admin/prompts", http.StatusSeeOther)
 }
 
@@ -474,17 +536,72 @@ func (s *Server) handleAdminPromptToggle(w http.ResponseWriter, r *http.Request)
 			http.NotFound(w, r)
 			return
 		}
+		if errors.Is(err, store.ErrLastPrompt) {
+			s.setFlash(w, r, "至少保留一个启用的提示词", "error")
+			http.Redirect(w, r, "/admin/prompts", http.StatusSeeOther)
+			return
+		}
 		log.Printf("[error] toggle prompt: %v", err)
 		http.Error(w, "操作失败", http.StatusInternalServerError)
 		return
 	}
 	s.st.Audit(r.Context(), "prompt_toggle", "id="+strconv.FormatInt(id, 10), requestIP(r))
-	if err := s.rebuildAll(); err != nil {
-		log.Printf("[error] rebuild after prompt toggle: %v", err)
-		s.setFlash(w, r, "状态已切换，但静态站重建失败："+err.Error(), "warning")
-	} else {
-		s.setFlash(w, r, "提示词状态已更新", "success")
+	s.setFlash(w, r, "提示词状态已更新", "success")
+	http.Redirect(w, r, "/admin/prompts", http.StatusSeeOther)
+}
+
+func (s *Server) handleAdminPromptActivate(w http.ResponseWriter, r *http.Request) {
+	id, ok := parsePathID(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+	if err := r.ParseForm(); err != nil || !s.checkCSRF(r) {
+		http.Error(w, "CSRF 校验失败", http.StatusForbidden)
+		return
+	}
+	if err := s.st.SetPromptActive(r.Context(), id); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			http.NotFound(w, r)
+			return
+		}
+		log.Printf("[error] activate prompt: %v", err)
+		http.Error(w, "操作失败", http.StatusInternalServerError)
+		return
+	}
+	s.st.Audit(r.Context(), "prompt_activate", "id="+strconv.FormatInt(id, 10), requestIP(r))
+	s.setFlash(w, r, "已选用该提示词，新的生成请求立即生效", "success")
+	http.Redirect(w, r, "/admin/prompts", http.StatusSeeOther)
+}
+
+func (s *Server) handleAdminPromptDelete(w http.ResponseWriter, r *http.Request) {
+	id, ok := parsePathID(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+	if err := r.ParseForm(); err != nil || !s.checkCSRF(r) {
+		http.Error(w, "CSRF 校验失败", http.StatusForbidden)
+		return
+	}
+	if err := s.st.DeletePrompt(r.Context(), id); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			http.NotFound(w, r)
+			return
+		}
+		if errors.Is(err, store.ErrLastPrompt) {
+			s.setFlash(w, r, "每个功能至少保留一个提示词，无法删除最后一个", "error")
+			http.Redirect(w, r, "/admin/prompts", http.StatusSeeOther)
+			return
+		}
+		log.Printf("[error] delete prompt: %v", err)
+		http.Error(w, "删除失败", http.StatusInternalServerError)
+		return
+	}
+	s.st.Audit(r.Context(), "prompt_delete", "id="+strconv.FormatInt(id, 10), requestIP(r))
+	s.setFlash(w, r, "提示词已删除", "success")
 	http.Redirect(w, r, "/admin/prompts", http.StatusSeeOther)
 }
 

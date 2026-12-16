@@ -69,11 +69,11 @@ func TestMigrateLegacyPromptDuplication(t *testing.T) {
 		desired[p.PromptKey] = normalizePromptText(p.PromptTemplate)
 	}
 	shared := desired["system_default_zh"]
-	if _, err := sqlDB.Exec(`UPDATE ai_prompts SET prompt_template = ?, is_active = 0 WHERE prompt_key = 'system_default_zh'`, legacySystemPrompt); err != nil {
+	if _, err := sqlDB.Exec(`UPDATE ai_prompts SET prompt_template = ?, is_active = 0 WHERE prompt_key = 'system_default_zh'`, legacySharedSystemPrompt); err != nil {
 		t.Fatalf("make legacy system prompt: %v", err)
 	}
 	for _, key := range []string{"summary_zh", "history_zh", "saints_zh", "prayer_zh"} {
-		legacy := shared + "\n\n" + desired[key]
+		legacy := legacySharedSystemPrompt + "\n\n" + desired[key]
 		if _, err := sqlDB.Exec(`UPDATE ai_prompts SET prompt_template = ? WHERE prompt_key = ?`, legacy, key); err != nil {
 			t.Fatalf("make legacy %s: %v", key, err)
 		}
@@ -101,5 +101,55 @@ func TestMigrateLegacyPromptDuplication(t *testing.T) {
 	// Idempotent: a second pass must not alter the cleaned templates.
 	if err := Migrate(context.Background(), sqlDB); err != nil {
 		t.Fatalf("second migrate: %v", err)
+	}
+}
+
+func TestMigrateCurrentDefaultPromptsToLean(t *testing.T) {
+	sqlDB := openTestDB(t)
+	seeds, err := parseSeedPrompts()
+	if err != nil {
+		t.Fatalf("parse seeds: %v", err)
+	}
+	desired := map[string]string{}
+	for _, p := range seeds {
+		desired[p.PromptKey] = normalizePromptText(p.PromptTemplate)
+	}
+	if _, err := sqlDB.Exec(`UPDATE ai_prompts SET prompt_template = ?, is_active = 1 WHERE prompt_key = 'system_default_zh'`, legacySharedSystemPrompt); err != nil {
+		t.Fatalf("set old shared system: %v", err)
+	}
+	for _, key := range []string{"summary_zh", "history_zh", "saints_zh", "prayer_zh"} {
+		if _, err := sqlDB.Exec(`UPDATE ai_prompts SET prompt_template = ? WHERE prompt_key = ?`, legacyDefaultFunctionBodies[key], key); err != nil {
+			t.Fatalf("set old body %s: %v", key, err)
+		}
+	}
+	// A custom prompt must remain untouched.
+	if _, err := sqlDB.Exec(`INSERT INTO ai_prompts (prompt_key, prompt_name, prompt_type, prompt_template, function_type, lang, is_active, order_index) VALUES ('summary_custom', '自定义', 'function', ?, 'summary', 'zh', 0, 99)`, "我的自定义提示 {verses}"); err != nil {
+		t.Fatalf("insert custom: %v", err)
+	}
+	if err := Migrate(context.Background(), sqlDB); err != nil {
+		t.Fatalf("migrate current defaults: %v", err)
+	}
+	var system string
+	if err := sqlDB.QueryRow(`SELECT prompt_template FROM ai_prompts WHERE prompt_key = 'system_default_zh'`).Scan(&system); err != nil {
+		t.Fatalf("query system: %v", err)
+	}
+	if normalizePromptText(system) != desired["system_default_zh"] {
+		t.Errorf("system prompt not updated to lean version")
+	}
+	for _, key := range []string{"summary_zh", "history_zh", "saints_zh", "prayer_zh"} {
+		var template string
+		if err := sqlDB.QueryRow(`SELECT prompt_template FROM ai_prompts WHERE prompt_key = ?`, key).Scan(&template); err != nil {
+			t.Fatalf("query %s: %v", key, err)
+		}
+		if normalizePromptText(template) != desired[key] {
+			t.Errorf("%s not updated to lean body: %q", key, template)
+		}
+	}
+	var custom string
+	if err := sqlDB.QueryRow(`SELECT prompt_template FROM ai_prompts WHERE prompt_key = 'summary_custom'`).Scan(&custom); err != nil {
+		t.Fatalf("query custom: %v", err)
+	}
+	if custom != "我的自定义提示 {verses}" {
+		t.Errorf("custom prompt overwritten: %q", custom)
 	}
 }
