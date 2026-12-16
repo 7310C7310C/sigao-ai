@@ -148,16 +148,16 @@ func TestStripFootnoteDefinitions(t *testing.T) {
 }
 
 func TestRenderCitationsHTML(t *testing.T) {
-	if got := RenderCitationsHTML(nil); got != "" {
+	if got := RenderCitationsHTML("", nil); got != "" {
 		t.Errorf("empty citations should render empty string, got %q", got)
 	}
-	if got := RenderCitationsHTML([]model.Citation{}); got != "" {
+	if got := RenderCitationsHTML("", []model.Citation{}); got != "" {
 		t.Errorf("empty citations slice should render empty string, got %q", got)
 	}
 
 	// Year "0" is skipped.
-	got := RenderCitationsHTML([]model.Citation{{DocumentTitle: "T", DocumentYear: "0"}})
-	want := `<section class="ai-refs"><h4>引用资料</h4><ol><li id="cite-1">T</li></ol></section>`
+	got := RenderCitationsHTML("", []model.Citation{{DocumentTitle: "T", DocumentYear: "0"}})
+	want := `<section class="ai-refs"><h4>引用资料</h4><ol><li id="cite-1" value="1">T</li></ol></section>`
 	if got != want {
 		t.Errorf("simple citation = %q, want %q", got, want)
 	}
@@ -182,7 +182,7 @@ func TestRenderCitationsHTML(t *testing.T) {
 			SourceURL:     "ftp://example.com/file",
 		},
 	}
-	out := RenderCitationsHTML(cites)
+	out := RenderCitationsHTML("", cites)
 	if !strings.Contains(out, `<section class="ai-refs"><h4>引用资料</h4><ol>`) {
 		t.Errorf("missing section prefix in %q", out)
 	}
@@ -218,6 +218,62 @@ func TestRenderCitationsHTML(t *testing.T) {
 	}
 	if !strings.Contains(out, "2020") {
 		t.Errorf("expected year 2020 in %q", out)
+	}
+}
+
+func TestRenderCitationsHTMLCitedFirstAndFolded(t *testing.T) {
+	cites := []model.Citation{
+		{DocumentTitle: "一"},
+		{DocumentTitle: "二"},
+		{DocumentTitle: "三"},
+		{DocumentTitle: "四"},
+	}
+	md := "正文引用一和三。[^1] [^3]"
+
+	got := RenderCitationsHTML(md, cites)
+	if !strings.Contains(got, `<section class="ai-refs"><h4>引用资料</h4><ol>`) {
+		t.Fatalf("missing main citation list: %q", got)
+	}
+	main := got[:strings.Index(got, `<details`)]
+	if !strings.Contains(main, `id="cite-1" value="1"`) || !strings.Contains(main, `id="cite-3" value="3"`) {
+		t.Errorf("cited items missing from main list: %q", main)
+	}
+	if strings.Contains(main, `id="cite-2"`) || strings.Contains(main, `id="cite-4"`) {
+		t.Errorf("uncited items should not be in main list: %q", main)
+	}
+	if !strings.Contains(got, `<details class="ai-refs-more"><summary>更多检索资料（2）</summary><ol>`) {
+		t.Errorf("missing folded extra sources block: %q", got)
+	}
+	extra := got[strings.Index(got, `<details`):]
+	if !strings.Contains(extra, `id="cite-2" value="2"`) || !strings.Contains(extra, `id="cite-4" value="4"`) {
+		t.Errorf("uncited items missing from folded block: %q", extra)
+	}
+	if strings.Contains(extra, `id="cite-1"`) || strings.Contains(extra, `id="cite-3"`) {
+		t.Errorf("cited items duplicated in folded block: %q", extra)
+	}
+}
+
+func TestRenderCitationsHTMLNoFoldingWhenAllCitedOrNoMarkers(t *testing.T) {
+	cites := []model.Citation{{DocumentTitle: "一"}, {DocumentTitle: "二"}}
+
+	// All citations cited -> no details block.
+	all := RenderCitationsHTML("正文 [^1] [^2]", cites)
+	if strings.Contains(all, "<details") {
+		t.Errorf("all cited should not render details: %q", all)
+	}
+	if !strings.Contains(all, `id="cite-1"`) || !strings.Contains(all, `id="cite-2"`) {
+		t.Errorf("all cited items missing: %q", all)
+	}
+
+	// No valid marker -> legacy full list, no details.
+	for _, md := range []string{"", "正文 [^0] [^3] [^x]", "正文没有标记"} {
+		out := RenderCitationsHTML(md, cites)
+		if strings.Contains(out, "<details") || strings.Contains(out, "更多检索资料") {
+			t.Errorf("no valid markers should not fold for %q: %q", md, out)
+		}
+		if !strings.Contains(out, `id="cite-1"`) || !strings.Contains(out, `id="cite-2"`) {
+			t.Errorf("fallback missing items for %q: %q", md, out)
+		}
 	}
 }
 

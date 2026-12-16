@@ -158,38 +158,70 @@ func StripFootnoteDefinitions(content string) string {
 }
 
 // RenderCitationsHTML builds the reference list appended to an AI answer.
-// All text fields are escaped. A source link is only emitted for parseable
-// absolute http/https URLs (javascript: and other schemes are rejected).
-func RenderCitationsHTML(citations []model.Citation) string {
+// When the answer contains inline [^N] markers, only the cited sources are
+// shown first and the remaining retrieved sources are placed in a collapsed
+// "更多检索资料" details block. If no valid marker is present all sources are
+// listed directly (legacy behavior). All text fields are escaped. A source link
+// is only emitted for parseable absolute http/https URLs (javascript: and
+// other schemes are rejected).
+func RenderCitationsHTML(markdown string, citations []model.Citation) string {
 	if len(citations) == 0 {
 		return ""
 	}
+	cited := make(map[int]bool)
+	for _, m := range citeMarkerRE.FindAllStringSubmatch(markdown, -1) {
+		if len(m) != 2 {
+			continue
+		}
+		n, err := strconv.Atoi(m[1])
+		if err == nil && n >= 1 && n <= len(citations) {
+			cited[n] = true
+		}
+	}
+	useFold := len(cited) > 0 && len(cited) < len(citations)
 	var b strings.Builder
 	b.WriteString(`<section class="ai-refs"><h4>引用资料</h4><ol>`)
+	more := make([]int, 0, len(citations))
 	for i := range citations {
-		c := citations[i]
-		fmt.Fprintf(&b, `<li id="cite-%d">`, i+1)
-		parts := make([]string, 0, 5)
-		if v := strings.TrimSpace(c.DocumentTitle); v != "" {
-			parts = append(parts, html.EscapeString(v))
+		n := i + 1
+		if !useFold || cited[n] {
+			writeCitationItem(&b, n, citations[i])
+		} else {
+			more = append(more, n)
 		}
-		if v := strings.TrimSpace(c.DocumentReference); v != "" {
-			parts = append(parts, html.EscapeString(v))
-		}
-		if v := strings.TrimSpace(c.DocumentAuthor); v != "" {
-			parts = append(parts, html.EscapeString(v))
-		}
-		if v := strings.TrimSpace(c.DocumentYear); v != "" && v != "0" {
-			parts = append(parts, html.EscapeString(v))
-		}
-		if u, ok := citationURL(c.SourceURL); ok {
-			parts = append(parts, `<a href="`+html.EscapeString(u)+`" target="_blank" rel="noopener noreferrer">原文链接</a>`)
-		}
-		b.WriteString(strings.Join(parts, " · "))
-		b.WriteString(`</li>`)
 	}
-	b.WriteString(`</ol></section>`)
+	b.WriteString(`</ol>`)
+	if len(more) > 0 {
+		fmt.Fprintf(&b, `<details class="ai-refs-more"><summary>更多检索资料（%d）</summary><ol>`, len(more))
+		for _, n := range more {
+			writeCitationItem(&b, n, citations[n-1])
+		}
+		b.WriteString(`</ol></details>`)
+	}
+	b.WriteString(`</section>`)
 	return b.String()
+}
+
+func writeCitationItem(b *strings.Builder, n int, c model.Citation) {
+	fmt.Fprintf(b, `<li id="cite-%d" value="%d">`, n, n)
+	parts := make([]string, 0, 5)
+	if v := strings.TrimSpace(c.DocumentTitle); v != "" {
+		parts = append(parts, html.EscapeString(v))
+	}
+	if v := strings.TrimSpace(c.DocumentReference); v != "" {
+		parts = append(parts, html.EscapeString(v))
+	}
+	if v := strings.TrimSpace(c.DocumentAuthor); v != "" {
+		parts = append(parts, html.EscapeString(v))
+	}
+	if v := strings.TrimSpace(c.DocumentYear); v != "" && v != "0" {
+		parts = append(parts, html.EscapeString(v))
+	}
+	if u, ok := citationURL(c.SourceURL); ok {
+		parts = append(parts, `<a href="`+html.EscapeString(u)+`" target="_blank" rel="noopener noreferrer">原文链接</a>`)
+	}
+	b.WriteString(strings.Join(parts, " · "))
+	b.WriteString(`</li>`)
 }
 
 func citationURL(raw string) (string, bool) {
