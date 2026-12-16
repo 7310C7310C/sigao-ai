@@ -467,8 +467,9 @@ func (s *Store) ListAIResponses(ctx context.Context, fn string, page, perPage in
 	if err := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM ai_responses r"+where, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	query := `SELECT r.id, r.book_id, r.chapter, r.function_type, r.lang, r.input_hash, r.prompt_hash, r.model,
-		r.content_md, r.content_html, r.citations_json, r.tokens_used, r.api_request_json, r.api_response_json, r.created_at,
+	// The admin list only renders metadata; avoid selecting the potentially
+	// multi-megabyte content, citations and raw API JSON columns.
+	query := `SELECT r.id, r.book_id, r.chapter, r.function_type, r.lang, r.model, r.tokens_used, r.created_at,
 		COALESCE(b.name, ''), COALESCE(b.slug, '')
 		FROM ai_responses r LEFT JOIN books b ON b.id = r.book_id` + where +
 		` ORDER BY r.created_at DESC, r.id DESC LIMIT ? OFFSET ?`
@@ -482,8 +483,7 @@ func (s *Store) ListAIResponses(ctx context.Context, fn string, page, perPage in
 	for rows.Next() {
 		var r model.AIResponse
 		var created string
-		if err := rows.Scan(&r.ID, &r.BookID, &r.Chapter, &r.FunctionType, &r.Lang, &r.InputHash, &r.PromptHash, &r.Model,
-			&r.ContentMD, &r.ContentHTML, &r.CitationsJSON, &r.TokensUsed, &r.APIRequestJSON, &r.APIResponseJSON, &created,
+		if err := rows.Scan(&r.ID, &r.BookID, &r.Chapter, &r.FunctionType, &r.Lang, &r.Model, &r.TokensUsed, &created,
 			&r.BookName, &r.BookSlug); err != nil {
 			return nil, 0, err
 		}

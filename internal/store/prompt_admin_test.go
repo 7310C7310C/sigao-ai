@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/7310C7310C/sigao-ai/internal/db"
+	"github.com/7310C7310C/sigao-ai/internal/model"
 )
 
 func newPromptTestStore(t *testing.T) *Store {
@@ -99,5 +100,38 @@ func TestPromptCRUDAndSelection(t *testing.T) {
 	}
 	if _, err := st.FunctionPrompt(ctx, "summary", "zh"); err != nil {
 		t.Errorf("last prompt should remain active: %v", err)
+	}
+}
+
+func TestListAIResponsesOmitsHeavyColumns(t *testing.T) {
+	st := newPromptTestStore(t)
+	ctx := context.Background()
+	res, err := st.DB().ExecContext(ctx, `INSERT INTO books (slug, code, name, testament, category, order_index, chapter_count)
+		VALUES ('genesis', 'genesis', '创世纪', '旧约', '律法', 1, 1)`)
+	if err != nil {
+		t.Fatalf("insert book: %v", err)
+	}
+	bookID, _ := res.LastInsertId()
+	if _, err := st.SaveAIResponse(ctx, &model.AIResponse{
+		BookID: bookID, Chapter: 1, FunctionType: "summary", Lang: "zh",
+		InputHash: "in", PromptHash: "pr", Model: "m", ContentMD: "short answer",
+		ContentHTML: "<p>short answer</p>", CitationsJSON: "[]", TokensUsed: 12,
+		APIRequestJSON: `{"big":"request"}`, APIResponseJSON: `{"big":"response"}`,
+	}); err != nil {
+		t.Fatalf("save response: %v", err)
+	}
+	rows, total, err := st.ListAIResponses(ctx, "", 1, 50)
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	if total != 1 || len(rows) != 1 {
+		t.Fatalf("total=%d rows=%d, want 1/1", total, len(rows))
+	}
+	r := rows[0]
+	if r.BookName != "创世纪" || r.BookSlug != "genesis" || r.FunctionType != "summary" || r.Model != "m" || r.TokensUsed != 12 {
+		t.Errorf("list metadata lost: %+v", r)
+	}
+	if r.ContentMD != "" || r.ContentHTML != "" || r.CitationsJSON != "" || r.APIRequestJSON != "" || r.APIResponseJSON != "" {
+		t.Errorf("list query should not load heavy columns: %+v", r)
 	}
 }
