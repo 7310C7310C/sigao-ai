@@ -643,3 +643,29 @@ func TestAdminAuditResultsFilterAndPromptPreview(t *testing.T) {
 		}
 	}
 }
+
+func TestSearchBookOptionsFollowTestament(t *testing.T) {
+	env := newHandlerTestEnv(t)
+	all := env.do(http.MethodGet, "https://sigao.app/search?q=", nil, nil, "")
+	if all.Code != http.StatusOK {
+		t.Fatalf("GET search status = %d", all.Code)
+	}
+	body := all.Body.String()
+	if !strings.Contains(body, `value="genesis"`) || !strings.Contains(body, `value="matthew"`) {
+		t.Fatal("unfiltered search should list both testaments' books")
+	}
+	ot := env.do(http.MethodGet, "https://sigao.app/search?q=&testament=%E6%97%A7%E7%BA%A6&book=matthew", nil, nil, "")
+	otBody := ot.Body.String()
+	if ot.Code != http.StatusOK {
+		t.Fatalf("GET OT search status = %d", ot.Code)
+	}
+	if !strings.Contains(otBody, `value="genesis"`) {
+		t.Error("OT search missing genesis option")
+	}
+	if strings.Contains(otBody, `<option value="matthew"`) {
+		t.Error("OT search should not list NT book matthew")
+	}
+	if strings.Contains(otBody, `value="matthew" selected`) {
+		t.Error("mismatched book matthew should not remain selected for OT")
+	}
+}

@@ -395,6 +395,7 @@
     if (!section) return;
     var contCard = document.getElementById('continue-card');
     var recCard = document.getElementById('recent-card');
+    var markCard = document.getElementById('bookmark-card');
     var show = false;
 
     if (contCard) {
@@ -425,7 +426,34 @@
         recCard.hidden = true;
       }
     }
+    if (markCard) {
+      var marks = getBookmarks();
+      if (marks.length > 0) {
+        fillReadingCard(markCard, {
+          href: '/bookmarks/',
+          kicker: '我的收藏',
+          title: '共 ' + marks.length + ' 条收藏',
+          meta: '查看收藏经文'
+        });
+        show = true;
+      } else {
+        markCard.hidden = true;
+      }
+    }
     section.hidden = !show;
+  }
+
+  function initSearchFilters() {
+    var form = document.querySelector('.search-page .search-form');
+    if (!form) return;
+    var testSel = document.getElementById('search-testament');
+    var bookSel = document.getElementById('search-book');
+    if (!testSel || !bookSel) return;
+    testSel.addEventListener('change', function () {
+      bookSel.value = '';
+      if (typeof form.requestSubmit === 'function') form.requestSubmit();
+      else form.submit();
+    });
   }
 
   /* ---------- Recent page ---------- */
@@ -884,6 +912,7 @@
     initChapterTools();
     initChapterProgress();
     initHomeReading();
+    initSearchFilters();
     initRecentPage();
     initBookmarksPage();
     initBackToTop();

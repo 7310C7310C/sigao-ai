@@ -169,6 +169,9 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	bookOptions := make([]render.BookOption, 0, len(books))
 	bookValid := ""
 	for _, b := range books {
+		if testament != "" && b.Testament != testament {
+			continue
+		}
 		bookOptions = append(bookOptions, render.BookOption{Slug: b.Slug, Name: b.Name, Testament: b.Testament})
 		if b.Slug == bookFilter {
 			bookValid = b.Slug
