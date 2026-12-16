@@ -209,6 +209,7 @@ type AdminImportPage struct {
 type AdminPromptsPage struct {
 	AdminBase
 	Title           string
+	PromptSets      []model.PromptSet
 	SystemPrompts   []model.Prompt
 	FunctionPrompts []model.Prompt
 }

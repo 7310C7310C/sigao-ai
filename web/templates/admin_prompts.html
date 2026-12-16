@@ -15,6 +15,48 @@
     <a class="btn btn-primary" href="/admin/prompts/new">新增提示词</a>
   </div>
 
+  <section class="card" aria-labelledby="prompt-sets-title">
+    <div class="card-head-row">
+      <div>
+        <h2 id="prompt-sets-title">提示词套组</h2>
+        <p class="muted">一键切换整套系统提示词与四个功能提示词；原有提示词不会被删除。</p>
+      </div>
+    </div>
+    {{if .PromptSets}}
+    <div class="table-wrap">
+      <table class="admin-table prompts-table">
+        <thead>
+          <tr>
+            <th>套组</th>
+            <th>说明</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .PromptSets}}
+          <tr>
+            <td><strong>{{.Name}}</strong><br><code>{{.Key}}</code></td>
+            <td><div class="prompt-preview">{{.SummaryTemplate}}</div></td>
+            <td>
+              {{if .Active}}
+              <span class="badge badge-on">当前使用</span>
+              {{else}}
+              <form method="post" action="/admin/prompt-sets/{{.Key}}/activate" class="inline-form" data-confirm="确定整套选用「{{.Name}}」吗？">
+                <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                <button type="submit" class="btn btn-sm btn-primary">整套选用</button>
+              </form>
+              {{end}}
+            </td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    {{else}}
+    <p class="muted">暂无提示词套组。</p>
+    {{end}}
+  </section>
+
   <section class="card" aria-labelledby="system-prompts-title">
     <div class="card-head-row">
       <h2 id="system-prompts-title">系统提示词</h2>
