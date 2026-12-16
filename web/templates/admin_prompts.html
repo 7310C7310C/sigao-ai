@@ -143,6 +143,10 @@
                   <button type="submit" class="btn btn-sm btn-primary">选用</button>
                 </form>
                 {{end}}
+                <form method="post" action="/admin/prompts/{{.ID}}/delete" class="inline-form" data-confirm="确定删除系统提示词「{{.Name}}」吗？至少保留一个系统提示词。">
+                  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                  <button type="submit" class="btn btn-sm btn-danger">删除</button>
+                </form>
               </div>
             </td>
           </tr>
