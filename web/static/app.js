@@ -47,27 +47,6 @@
     storageSet(key, JSON.stringify(value));
   }
 
-  function isAndroidWebViewUA() {
-    try {
-      var ua = (navigator && navigator.userAgent) || '';
-      if (!/Android/i.test(ua)) return false;
-      // Android WebView/Via-based browsers report activity theme rather than
-      // system theme and often stay light even when the system is dark.
-      return /[; ]wv\)/i.test(ua) || /\bVersion\/4\.0\b/i.test(ua) || /\bVia\b/i.test(ua);
-    } catch (e) { return false; }
-  }
-  function supportsSystemTheme() {
-    if (isAndroidWebViewUA()) return false;
-    try {
-      var mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
-      return !!(mq && typeof mq.matches === 'boolean' && mq.media && mq.media !== 'not all' && mq.media.indexOf('prefers-color-scheme') !== -1);
-    } catch (e) { return false; }
-  }
-  function systemPrefersDark() {
-    if (!supportsSystemTheme()) return false;
-    try { return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches); } catch (e) { return false; }
-  }
-
   function toPositiveInt(value) {
     var n = typeof value === 'number' ? value : parseInt(value, 10);
     return isFinite(n) && n > 0 ? Math.floor(n) : 0;
@@ -168,15 +147,7 @@
       return FONT_SIZES.indexOf(n) >= 0 ? n : 18;
     }
     function readThemeMode() {
-      var t = storageGet(THEME_KEY);
-      return t === 'dark' || t === 'light' || t === 'auto' ? t : 'auto';
-    }
-    function resolveTheme(mode) {
-      if (mode === 'auto') {
-        if (!supportsSystemTheme()) return 'light';
-        return systemPrefersDark() ? 'dark' : 'light';
-      }
-      return mode === 'dark' ? 'dark' : 'light';
+      return storageGet(THEME_KEY) === 'dark' ? 'dark' : 'light';
     }
     function applyFont(size) {
       root.style.setProperty('--base-font-size', size + 'px');
@@ -187,10 +158,10 @@
       });
     }
     function applyTheme(mode) {
-      var resolved = resolveTheme(mode);
+      var resolved = mode === 'dark' ? 'dark' : 'light';
       root.dataset.theme = resolved;
       themeBtns.forEach(function (btn) {
-        var active = btn.getAttribute('data-theme') === mode;
+        var active = btn.getAttribute('data-theme') === resolved;
         btn.classList.toggle('is-active', active);
         btn.setAttribute('aria-pressed', active ? 'true' : 'false');
       });
@@ -198,21 +169,8 @@
       if (meta) meta.setAttribute('content', resolved === 'dark' ? '#121212' : '#f8f2ea');
     }
 
-    var autoThemeBtn = panel ? panel.querySelector('[data-action="theme"][data-theme="auto"]') : null;
-    var supportsAuto = supportsSystemTheme();
-    if (autoThemeBtn) autoThemeBtn.hidden = !supportsAuto;
-    var initialTheme = readThemeMode();
-    if (initialTheme === 'auto' && !supportsAuto) initialTheme = 'light';
     applyFont(readFont());
-    applyTheme(initialTheme);
-    if (window.matchMedia && supportsAuto) {
-      try {
-        var mq = window.matchMedia('(prefers-color-scheme: dark)');
-        var onScheme = function () { if (readThemeMode() === 'auto') applyTheme('auto'); };
-        if (mq.addEventListener) mq.addEventListener('change', onScheme);
-        else if (mq.addListener) mq.addListener(onScheme);
-      } catch (e) {}
-    }
+    applyTheme(readThemeMode());
 
     if (!panel || !toggle) return;
 
@@ -258,8 +216,7 @@
         }
       } else if (action === 'theme') {
         var theme = btn.getAttribute('data-theme');
-        if (theme === 'auto' && !supportsSystemTheme()) theme = 'light';
-        if (theme === 'light' || theme === 'dark' || theme === 'auto') {
+        if (theme === 'light' || theme === 'dark') {
           storageSet(THEME_KEY, theme);
           applyTheme(theme);
         }
