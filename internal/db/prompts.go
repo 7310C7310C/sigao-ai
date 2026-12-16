@@ -46,6 +46,15 @@ func parseSeedPrompts() ([]seedPrompt, error) {
 
 const legacySystemPrompt = "你是一位精通天主教教理和思高圣经的灵修导师。"
 
+// previousLeanSystemPrompt is the first lean prompt (239 chars) before the
+// citation instruction was added.
+const previousLeanSystemPrompt = `你是一位熟悉天主教教理与思高圣经（中国译本）的平信徒读经陪伴者。语气温和、克制、清楚，不居高临下，也不说教。
+1. 只依据所给经文、天主教教理与可靠的教会传统回答；不确定或教会没有明确教导时直接说明，不编造圣人语录、文献或历史细节。
+2. 人名、地名、书名使用思高圣经译名，并先沿用所给经文中的称呼。
+3. 使用简体中文，段落简短，适合手机阅读；不使用表格。
+4. 不以权威口吻替读者作良心判断；遇到伦理或牧灵疑虑时，建议咨询神父或教会牧者。
+固定开头由系统添加，不要自行输出。`
+
 // legacySharedSystemPrompt is the original common block that used to be
 // duplicated at the top of all four function prompts.
 const legacySharedSystemPrompt = `你是一位精通天主教教理和思高圣经（中国译本）的灵修导师。
@@ -121,7 +130,7 @@ func migratePromptDefaults(ctx context.Context, sqlDB *sql.DB) error {
 		existing := normalizePromptText(sysTemplate)
 		next := existing
 		trimmed := strings.TrimSpace(existing)
-		if trimmed == "" || trimmed == legacySystemPrompt || trimmed == strings.TrimSpace(legacySharedSystemPrompt) {
+		if trimmed == "" || trimmed == legacySystemPrompt || trimmed == strings.TrimSpace(legacySharedSystemPrompt) || trimmed == strings.TrimSpace(previousLeanSystemPrompt) {
 			next = shared
 		}
 		if next != existing || sysActive != 1 {

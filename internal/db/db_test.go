@@ -265,3 +265,30 @@ func min(a, b int) int {
 	}
 	return b
 }
+
+func TestMigratePreviousLeanSystemPrompt(t *testing.T) {
+	sqlDB := openTestDB(t)
+	seeds, err := parseSeedPrompts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want string
+	for _, p := range seeds {
+		if p.PromptKey == "system_default_zh" {
+			want = normalizePromptText(p.PromptTemplate)
+		}
+	}
+	if _, err := sqlDB.Exec(`UPDATE ai_prompts SET prompt_template = ? WHERE prompt_key = 'system_default_zh'`, previousLeanSystemPrompt); err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(context.Background(), sqlDB); err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	if err := sqlDB.QueryRow(`SELECT prompt_template FROM ai_prompts WHERE prompt_key = 'system_default_zh'`).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if normalizePromptText(got) != want || !strings.Contains(got, "引用标记") {
+		t.Errorf("previous lean system prompt not upgraded")
+	}
+}
