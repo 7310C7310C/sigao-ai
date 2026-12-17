@@ -3,6 +3,8 @@
   var SITE_META_CACHE = 'sigao-site-meta-v1';
   var SITE_ACTIVE_PATH = '/__sigao_offline_site_active__';
   var ASSETS_CACHE = 'sigao-assets-v1';
+  var OFFLINE_CACHE = 'sigao-offline-v1';
+  var PAGES_CACHE = 'sigao-pages-v1';
   var SITE_KEY = 'sigao.offline.site.v1';
   var BOOKS_KEY = 'sigao.offline.books.v1';
 
@@ -16,7 +18,10 @@
     var downloadBtn = document.getElementById('offline-site-download');
     var cancelBtn = document.getElementById('offline-site-cancel');
     var removeBtn = document.getElementById('offline-site-remove');
-    var booksSummary = document.getElementById('offline-books-summary');
+    var booksList = document.getElementById('offline-books-list');
+    var booksEmpty = document.getElementById('offline-books-empty');
+    var booksCount = document.getElementById('offline-books-count');
+    var booksMessageEl = document.getElementById('offline-books-message');
     if (!panel || !statusEl || !metaEl || !downloadBtn || !cancelBtn || !removeBtn) return;
     var manifestURL = page.getAttribute('data-manifest-url') || '';
     if (!manifestURL) return;
@@ -32,6 +37,11 @@
     var cancelling = false;
     var controller = null;
     var refreshSeq = 0;
+    var bookVersions = {};
+    var bookOrder = [];
+    var bookBusySlug = '';
+    var bookMessage = '';
+    var bookMessageIsError = false;
 
     function isOnline() {
       return navigator.onLine !== false;
@@ -60,6 +70,15 @@
     }
     function abs(path) {
       return /^https?:\/\//.test(path) ? path : location.origin + path;
+    }
+    function clearNode(node) {
+      while (node.firstChild) node.removeChild(node.firstChild);
+    }
+    function create(tag, className, text) {
+      var el = document.createElement(tag);
+      if (className) el.className = className;
+      if (text != null) el.textContent = text;
+      return el;
     }
     function activeKeyURL() {
       return location.origin + SITE_ACTIVE_PATH;
@@ -94,7 +113,7 @@
     function isPackageAsset(req) {
       try {
         var path = new URL(req.url).pathname;
-        return path.indexOf('/assets/offline-search-') === 0 || path.indexOf('/assets/offline-manifest-') === 0;
+        return path.indexOf('/assets/offline-search-') === 0 || path.indexOf('/assets/offline-manifest-') === 0 || path.indexOf('/assets/offline-bundle-') === 0;
       } catch (e) {
         return false;
       }
@@ -127,6 +146,9 @@
             if (path.indexOf('/assets/offline-search-') === 0 && req.url !== keepIndex) {
               return cache.delete(req);
             }
+            if (path.indexOf('/assets/offline-bundle-') === 0) {
+              return cache.delete(req);
+            }
           }));
         });
       }).catch(function () {});
@@ -145,27 +167,143 @@
       statusEl.textContent = text;
       statusEl.classList.toggle('is-error', !!isError);
     }
-    function renderBooksSummary() {
-      if (!booksSummary) return;
+    function setBooksMessage(text, isError) {
+      bookMessage = text || '';
+      bookMessageIsError = !!isError;
+      if (!booksMessageEl) return;
+      booksMessageEl.textContent = bookMessage;
+      booksMessageEl.hidden = !bookMessage;
+      booksMessageEl.classList.toggle('is-error', !!(bookMessage && bookMessageIsError));
+    }
+    function loadManifestInfo() {
+      if (!manifestURL) return Promise.resolve();
+      return fetch(manifestURL, { credentials: 'same-origin' }).then(function (res) {
+        if (!res || !res.ok) throw new Error('manifest');
+        return res.json();
+      }).then(function (manifest) {
+        if (manifest && manifest.bookVersions && typeof manifest.bookVersions === 'object') {
+          bookVersions = manifest.bookVersions;
+        }
+        if (manifest && Array.isArray(manifest.pages)) {
+          var order = [];
+          manifest.pages.forEach(function (path) {
+            var m = /^\/book\/([^/]+)\/$/.exec(path);
+            if (m && order.indexOf(m[1]) === -1) order.push(m[1]);
+          });
+          bookOrder = order;
+        }
+        renderBooksList();
+      }).catch(function () {
+        renderBooksList();
+      });
+    }
+    function renderBooksList() {
+      if (!booksList) return;
+      clearNode(booksList);
       var books = readJSON(BOOKS_KEY, {});
-      var names = [];
+      var entries = [];
       if (books && typeof books === 'object') {
         Object.keys(books).forEach(function (slug) {
-          var item = books[slug];
-          if (item && typeof item === 'object' && item.name) names.push(item.name);
+          var meta = books[slug];
+          if (meta && typeof meta === 'object') {
+            entries.push({
+              slug: slug,
+              name: typeof meta.name === 'string' && meta.name ? meta.name : slug,
+              chapters: typeof meta.chapters === 'number' ? meta.chapters : 0,
+              version: typeof meta.version === 'string' ? meta.version : '',
+              versionScheme: typeof meta.versionScheme === 'string' ? meta.versionScheme : ''
+            });
+          }
         });
       }
-      if (!names.length) {
-        booksSummary.textContent = '尚未按卷下载。';
-        return;
+      entries.sort(function (a, b) {
+        var ia = bookOrder.indexOf(a.slug);
+        var ib = bookOrder.indexOf(b.slug);
+        if (ia < 0) ia = 100000;
+        if (ib < 0) ib = 100000;
+        if (ia !== ib) return ia - ib;
+        return a.name.localeCompare(b.name, 'zh-CN');
+      });
+      if (!entries.length) {
+        if (booksEmpty) booksEmpty.hidden = false;
+        if (booksCount) booksCount.textContent = '';
+      } else {
+        if (booksEmpty) booksEmpty.hidden = true;
+        if (booksCount) booksCount.textContent = '共 ' + entries.length + ' 卷';
+        entries.forEach(function (item) {
+          var li = create('li', 'offline-book-item');
+          li.setAttribute('data-book-slug', item.slug);
+          var copy = create('div', 'offline-book-item-copy');
+          var link = create('a', 'offline-book-link', item.name);
+          link.href = '/book/' + encodeURIComponent(item.slug) + '/';
+          copy.appendChild(link);
+          var version = (bookVersions && typeof bookVersions[item.slug] === 'string') ? bookVersions[item.slug] : '';
+          var mismatch = !!(version && item.versionScheme === 'book-content-v1' && item.version && item.version !== version);
+          var status = '已离线 · ' + item.chapters + ' 章';
+          if (mismatch) status += ' · 有新版本可更新';
+          copy.appendChild(create('p', 'offline-book-meta', status));
+          li.appendChild(copy);
+          var actions = create('div', 'offline-book-item-actions');
+          if (mismatch) {
+            var updateLink = create('a', 'btn btn-ghost btn-sm', '更新离线');
+            updateLink.href = link.getAttribute('href');
+            actions.appendChild(updateLink);
+          }
+          var deleteBtn = create('button', 'btn btn-ghost btn-sm', '删除离线');
+          deleteBtn.type = 'button';
+          deleteBtn.disabled = !!(bookBusySlug || state !== 'idle');
+          deleteBtn.setAttribute('aria-label', '删除《' + item.name + '》的离线内容');
+          deleteBtn.addEventListener('click', function () { removeBook(item.slug, item.name); });
+          actions.appendChild(deleteBtn);
+          li.appendChild(actions);
+          booksList.appendChild(li);
+        });
       }
-      var shown = names.slice(0, 5).join('、');
-      if (names.length > 5) shown += ' 等';
-      booksSummary.textContent = '已按卷下载：' + shown + '（共 ' + names.length + ' 卷）。';
+      if (booksMessageEl) {
+        booksMessageEl.textContent = bookMessage;
+        booksMessageEl.hidden = !bookMessage;
+        booksMessageEl.classList.toggle('is-error', !!(bookMessage && bookMessageIsError));
+      }
+    }
+    function deleteBookCache(name, prefix) {
+      return caches.open(name).then(function (cache) {
+        return cache.keys().then(function (keys) {
+          return Promise.all(keys.map(function (req) {
+            try {
+              if (new URL(req.url).pathname.indexOf(prefix) === 0) return cache.delete(req);
+            } catch (e) {}
+          }));
+        });
+      });
+    }
+    function removeBook(slug, name) {
+      if (state !== 'idle' || bookBusySlug) return;
+      if (!window.confirm('删除《' + name + '》的离线内容？')) return;
+      bookBusySlug = slug;
+      setBooksMessage('', false);
+      renderBooksList();
+      var prefix = '/book/' + slug + '/';
+      Promise.all([
+        deleteBookCache(OFFLINE_CACHE, prefix),
+        deleteBookCache(PAGES_CACHE, prefix)
+      ]).then(function () {
+        var books = readJSON(BOOKS_KEY, {});
+        if (books && typeof books === 'object') {
+          delete books[slug];
+          writeJSON(BOOKS_KEY, books);
+        }
+        bookBusySlug = '';
+        setBooksMessage('已删除《' + name + '》的离线内容。', false);
+        renderBooksList();
+      }).catch(function () {
+        bookBusySlug = '';
+        setBooksMessage('删除失败，请重试。', true);
+        renderBooksList();
+      });
     }
     function render() {
       panel.hidden = false;
-      renderBooksSummary();
+      renderBooksList();
       var online = isOnline();
       if (state === 'downloading') {
         panel.setAttribute('aria-busy', 'true');
@@ -176,6 +314,10 @@
         cancelBtn.textContent = cancelling ? '正在取消…' : '取消';
         if (cancelling) {
           setStatus('正在取消下载…', false);
+        } else if (phase === 'bundle') {
+          setStatus('正在下载全站离线包…', false);
+        } else if (phase === 'unpack') {
+          setStatus('正在解包离线包 ' + progress.done + ' / ' + progress.total + ' 页…', false);
         } else if (phase === 'pages') {
           setStatus('正在下载全站离线包 ' + progress.done + ' / ' + progress.total + ' 页…', false);
         } else if (phase === 'assets') {
@@ -373,11 +515,10 @@
         }
         targetCacheName = 'sigao-site-' + manifestToken(manifestURL) + '-' + Date.now();
         progress = { done: 0, total: manifest.pages.length };
-        phase = 'pages';
         render();
         return caches.open(targetCacheName).then(function (targetCache) {
           return deleteAllKeys(targetCache).then(function () {
-            return runPool(manifest.pages, 6, function (path) {
+            function fetchPage(path) {
               if (cancelRequested) throw abortError();
               var url = abs(path);
               return fetch(url, fetchOptions()).then(function (res) {
@@ -389,7 +530,61 @@
                   if (progress.done === progress.total || progress.done % 4 === 0) render();
                 });
               });
-            });
+            }
+            function fetchBundleAndUnpack() {
+              phase = 'bundle';
+              render();
+              return fetch(abs(manifest.bundle), fetchOptions()).then(function (res) {
+                if (!res || !res.ok) throw new Error('bundle');
+                return res.arrayBuffer();
+              }).then(function (buffer) {
+                if (cancelRequested) throw abortError();
+                if (!buffer || buffer.byteLength < 4) throw new Error('bundle content');
+                var view = new DataView(buffer);
+                var headerLen = view.getUint32(0, false);
+                if (headerLen <= 0 || 4 + headerLen > buffer.byteLength) throw new Error('bundle header');
+                var headerText = new TextDecoder('utf-8').decode(new Uint8Array(buffer, 4, headerLen));
+                var entries = JSON.parse(headerText);
+                if (!Array.isArray(entries) || !entries.length) throw new Error('bundle entries');
+                var bodyStart = 4 + headerLen;
+                var headers = { 'Content-Type': 'text/html; charset=utf-8' };
+                if (manifest.csp && typeof manifest.csp === 'string') headers['Content-Security-Policy'] = manifest.csp;
+                var bundled = {};
+                phase = 'unpack';
+                render();
+                return runPool(entries, 8, function (entry) {
+                  if (cancelRequested) throw abortError();
+                  if (!entry || typeof entry.p !== 'string' || typeof entry.o !== 'number' ||
+                      typeof entry.l !== 'number' || entry.o < 0 || entry.l <= 0 ||
+                      bodyStart + entry.o + entry.l > buffer.byteLength) {
+                    throw new Error('bundle entry');
+                  }
+                  var pageBytes = new Uint8Array(buffer, bodyStart + entry.o, entry.l);
+                  var response = new Response(new Blob([pageBytes], { type: 'text/html; charset=utf-8' }), {
+                    status: 200,
+                    headers: headers
+                  });
+                  return targetCache.put(abs(entry.p), response).then(function () {
+                    bundled[entry.p] = true;
+                    progress.done += 1;
+                    if (progress.done === progress.total || progress.done % 8 === 0) render();
+                  });
+                }).then(function () { return bundled; });
+              });
+            }
+            if (typeof manifest.bundle === 'string' && manifest.bundle && typeof TextDecoder !== 'undefined' && typeof DataView !== 'undefined') {
+              return fetchBundleAndUnpack().then(function (bundled) {
+                if (cancelRequested) throw abortError();
+                var remaining = manifest.pages.filter(function (path) { return !bundled[path]; });
+                if (!remaining.length) return;
+                phase = 'pages';
+                render();
+                return runPool(remaining, 4, fetchPage);
+              });
+            }
+            phase = 'pages';
+            render();
+            return runPool(manifest.pages, 6, fetchPage);
           });
         }).then(function () {
           if (cancelRequested) throw abortError();
@@ -484,6 +679,7 @@
         lastError = '';
         lastIsError = false;
         refresh();
+        loadManifestInfo();
       } else {
         render();
       }
@@ -492,8 +688,11 @@
       if (state === 'idle') render();
     });
     window.addEventListener('storage', function (e) {
-      if (e && e.key === SITE_KEY && state === 'idle') refresh();
+      if (!e) return;
+      if (e.key === SITE_KEY && state === 'idle') refresh();
+      if (e.key === BOOKS_KEY) renderBooksList();
     });
+    loadManifestInfo();
     navigator.serviceWorker.ready.then(function () {
       if (state === 'idle') refresh();
     }).catch(function () {});

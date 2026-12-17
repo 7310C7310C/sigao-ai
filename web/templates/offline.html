@@ -33,18 +33,15 @@
         </div>
       </section>
 
-      <section class="offline-book" aria-labelledby="offline-books-title">
-        <div class="offline-book-copy">
-          <h2 id="offline-books-title" class="offline-title">按书卷下载</h2>
-          <p id="offline-books-summary" class="offline-status">尚未按卷下载。</p>
-          <p class="offline-meta">只想离线个别书卷？请在书卷目录页点击「离线下载本卷」。</p>
+      <section class="offline-manage" id="offline-books-panel" aria-labelledby="offline-books-title">
+        <div class="offline-manage-head">
+          <h2 id="offline-books-title" class="section-title">已下载书卷</h2>
+          <span id="offline-books-count" class="offline-meta"></span>
         </div>
-        <div class="offline-actions">
-          <a class="btn btn-ghost" href="/">浏览书卷</a>
-        </div>
+        <p id="offline-books-message" class="offline-status" role="status" aria-live="polite" hidden></p>
+        <p id="offline-books-empty" class="offline-note" hidden>尚未按卷下载任何书卷。</p>
+        <ul id="offline-books-list" class="offline-book-list"></ul>
       </section>
-
-      <p class="offline-note">全站离线包包含 73 卷书卷目录、全部章节页、首页、我的收藏、最近阅读及本地搜索索引；下载后约占用 45–50MB 本地存储，可在断网时阅读和搜索。AI 读经辅助仍需联网。</p>
     </div>
   </div>
 </main>

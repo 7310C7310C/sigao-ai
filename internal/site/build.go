@@ -179,6 +179,7 @@ func (b *Builder) Build(ctx context.Context) (BuildResult, error) {
 	// Book pages and chapter pages. Public button names are fixed so prompt
 	// management variants never change the four visible labels.
 	aiFunctions := defaultAIFunctions()
+	bookVersions := make(map[string]string, len(activeBooks))
 	for i, bk := range books {
 		chapters, err := b.st.Chapters(ctx, bk.ID)
 		if err != nil {
@@ -232,6 +233,8 @@ func (b *Builder) Build(ctx context.Context) (BuildResult, error) {
 			}
 			sitemapPaths = append(sitemapPaths, fmt.Sprintf("/book/%s/%d/", bk.Slug, ch))
 		}
+		offlineVersion := bookContentHash(contentHash)
+		bookVersions[bk.Slug] = offlineVersion
 		bp := render.BookPage{
 			Site:           site,
 			Title:          fmt.Sprintf("%s · 思高小助手", bk.Name),
@@ -239,7 +242,7 @@ func (b *Builder) Build(ctx context.Context) (BuildResult, error) {
 			Book:           &books[i],
 			Intro:          intro,
 			Chapters:       links,
-			OfflineVersion: bookContentHash(contentHash),
+			OfflineVersion: offlineVersion,
 		}
 		if p := prevActiveBook(activeBooks, bk.ID); p != nil {
 			bp.PrevBook = p
@@ -252,8 +255,17 @@ func (b *Builder) Build(ctx context.Context) (BuildResult, error) {
 		}
 	}
 
-	// Offline full-site package: search index, versioned manifest and the two
-	// offline utility pages. Manifest/offline pages stay out of the sitemap.
+	// Offline full-site package: one compressed bundle for all public pages,
+	// search index, versioned manifest and the two offline utility pages.
+	// Manifest/offline pages stay out of the sitemap.
+	bundleBytes, err := buildOfflineBundle(tmpDir, sitemapPaths)
+	if err != nil {
+		return BuildResult{}, fmt.Errorf("offline bundle: %w", err)
+	}
+	bundleURL := "/assets/offline-bundle-" + shortContentHash(bundleBytes) + ".json"
+	if err := out.write(strings.TrimPrefix(bundleURL, "/"), bundleBytes, true); err != nil {
+		return BuildResult{}, err
+	}
 	_, searchVerses, err := b.st.SearchData(ctx)
 	if err != nil {
 		return BuildResult{}, fmt.Errorf("offline search data: %w", err)
@@ -280,7 +292,7 @@ func (b *Builder) Build(ctx context.Context) (BuildResult, error) {
 		"/assets/icon-192.png?v=1",
 		"/assets/icon-512.png?v=1",
 	}
-	manifestBytes, err := buildOfflineManifest(name, searchIndexURL, manifestAssets, manifestPages)
+	manifestBytes, err := buildOfflineManifest(name, searchIndexURL, bundleURL, site.CSP, manifestAssets, manifestPages, bookVersions)
 	if err != nil {
 		return BuildResult{}, fmt.Errorf("offline manifest: %w", err)
 	}

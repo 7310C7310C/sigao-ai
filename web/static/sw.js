@@ -127,6 +127,7 @@
       return;
     }
     if (path.indexOf('/assets/') === 0) {
+      if (path.indexOf('/assets/offline-bundle-') === 0) return;
       event.respondWith(
         caches.open(ASSETS).then(function (cache) {
           return cache.match(req).then(function (hit) {

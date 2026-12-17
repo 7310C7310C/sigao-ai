@@ -2,6 +2,7 @@ package site_test
 
 import (
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -237,10 +238,13 @@ func TestBuilderBuildAndRepublish(t *testing.T) {
 	}
 	mustExistBuildFile(t, manifestNames[0]+".gz")
 	var manifest struct {
-		Release     string   `json:"release"`
-		SearchIndex string   `json:"searchIndex"`
-		Assets      []string `json:"assets"`
-		Pages       []string `json:"pages"`
+		Release      string            `json:"release"`
+		SearchIndex  string            `json:"searchIndex"`
+		Bundle       string            `json:"bundle"`
+		CSP          string            `json:"csp"`
+		Assets       []string          `json:"assets"`
+		Pages        []string          `json:"pages"`
+		BookVersions map[string]string `json:"bookVersions"`
 	}
 	manifestBytes, err := os.ReadFile(manifestNames[0])
 	if err != nil {
@@ -252,6 +256,55 @@ func TestBuilderBuildAndRepublish(t *testing.T) {
 	wantIndexURL := "/assets/" + filepath.Base(indexNames[0])
 	if manifest.SearchIndex != wantIndexURL || manifest.Release != res.Release {
 		t.Errorf("manifest index/release = %q/%q, want %q/%q", manifest.SearchIndex, manifest.Release, wantIndexURL, res.Release)
+	}
+	hex12 := regexp.MustCompile(`^[0-9a-f]{12}$`)
+	if len(manifest.BookVersions) != 2 || !hex12.MatchString(manifest.BookVersions["genesis"]) || !hex12.MatchString(manifest.BookVersions["matthew"]) {
+		t.Errorf("manifest bookVersions unexpected: %#v", manifest.BookVersions)
+	}
+	if manifest.Bundle == "" || !strings.HasPrefix(manifest.Bundle, "/assets/offline-bundle-") || !strings.Contains(manifest.CSP, "default-src 'self'") {
+		t.Errorf("manifest bundle/csp unexpected: %q / %q", manifest.Bundle, manifest.CSP)
+	}
+	bundlePath := filepath.Join(currentDir, filepath.FromSlash(strings.TrimPrefix(manifest.Bundle, "/")))
+	mustExistBuildFile(t, bundlePath)
+	mustExistBuildFile(t, bundlePath+".gz")
+	bundleRaw, err := os.ReadFile(bundlePath)
+	if err != nil || len(bundleRaw) < 5 {
+		t.Fatalf("read offline bundle: %v (len=%d)", err, len(bundleRaw))
+	}
+	headerLen := int(binary.BigEndian.Uint32(bundleRaw[:4]))
+	if headerLen <= 0 || 4+headerLen > len(bundleRaw) {
+		t.Fatalf("offline bundle header length %d out of range %d", headerLen, len(bundleRaw))
+	}
+	var bundleEntries []struct {
+		Path   string `json:"p"`
+		Offset int64  `json:"o"`
+		Length int    `json:"l"`
+	}
+	if err := json.Unmarshal(bundleRaw[4:4+headerLen], &bundleEntries); err != nil {
+		t.Fatalf("decode offline bundle header: %v", err)
+	}
+	if len(bundleEntries) != 7 {
+		t.Errorf("offline bundle entries = %d, want 7", len(bundleEntries))
+	}
+	bundlePaths := map[string]bool{}
+	var maxEnd int64
+	bodyStart := int64(4 + headerLen)
+	for _, e := range bundleEntries {
+		bundlePaths[e.Path] = true
+		if e.Offset < 0 || e.Length <= 0 || bodyStart+e.Offset+int64(e.Length) > int64(len(bundleRaw)) {
+			t.Errorf("offline bundle entry out of range: %+v (bodyStart=%d, total=%d)", e, bodyStart, len(bundleRaw))
+		}
+		if end := e.Offset + int64(e.Length); end > maxEnd {
+			maxEnd = end
+		}
+	}
+	for _, want := range []string{"/", "/recent/", "/bookmarks/", "/book/genesis/", "/book/genesis/1/", "/book/matthew/", "/book/matthew/1/"} {
+		if !bundlePaths[want] {
+			t.Errorf("offline bundle missing %q", want)
+		}
+	}
+	if bodyStart+maxEnd != int64(len(bundleRaw)) {
+		t.Errorf("offline bundle body size = %d, entries end = %d", int64(len(bundleRaw))-bodyStart, maxEnd)
 	}
 	pageSet := map[string]bool{}
 	for _, p := range manifest.Pages {
@@ -348,6 +401,9 @@ func TestBuilderBuildAndRepublish(t *testing.T) {
 		t.Error("离线管理 link should appear after download and remove buttons (rightmost) in the action row")
 	}
 	firstOfflineVersion := versionMatch[1]
+	if manifest.BookVersions["genesis"] != firstOfflineVersion {
+		t.Errorf("manifest genesis version = %q, book page version = %q", manifest.BookVersions["genesis"], firstOfflineVersion)
+	}
 	if strings.Contains(homeHTML, "{{") {
 		t.Error("home HTML contains unrendered template action {{")
 	}

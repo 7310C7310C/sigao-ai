@@ -1,13 +1,18 @@
 package site
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"hash"
 	"io"
+	"os"
+	"path/filepath"
 	"strconv"
+	"strings"
 
 	"github.com/7310C7310C/sigao-ai/internal/model"
 	"github.com/7310C7310C/sigao-ai/internal/render"
@@ -23,10 +28,19 @@ type offlineSearchIndex struct {
 }
 
 type offlineManifest struct {
-	Release     string   `json:"release"`
-	SearchIndex string   `json:"searchIndex"`
-	Assets      []string `json:"assets"`
-	Pages       []string `json:"pages"`
+	Release      string            `json:"release"`
+	SearchIndex  string            `json:"searchIndex"`
+	Bundle       string            `json:"bundle"`
+	CSP          string            `json:"csp"`
+	Assets       []string          `json:"assets"`
+	Pages        []string          `json:"pages"`
+	BookVersions map[string]string `json:"bookVersions"`
+}
+
+type offlineBundleEntry struct {
+	Path   string `json:"p"`
+	Offset int64  `json:"o"`
+	Length int    `json:"l"`
 }
 
 func shortContentHash(data []byte) string {
@@ -67,13 +81,68 @@ func buildOfflineSearchIndex(books []model.Book, verses []model.SearchVerse) ([]
 	return json.Marshal(payload)
 }
 
-func buildOfflineManifest(release, searchIndexURL string, assets, pages []string) ([]byte, error) {
+func buildOfflineManifest(release, searchIndexURL, bundleURL, csp string, assets, pages []string, bookVersions map[string]string) ([]byte, error) {
 	return json.Marshal(offlineManifest{
-		Release:     release,
-		SearchIndex: searchIndexURL,
-		Assets:      assets,
-		Pages:       pages,
+		Release:      release,
+		SearchIndex:  searchIndexURL,
+		Bundle:       bundleURL,
+		CSP:          csp,
+		Assets:       assets,
+		Pages:        pages,
+		BookVersions: bookVersions,
 	})
+}
+
+// buildOfflineBundle packs all public static HTML pages into one binary bundle
+// (4-byte big-endian JSON header length + JSON entries + concatenated page
+// bytes). One compressed request replaces 1,400+ page requests; gzip across
+// all pages also exploits shared template markup for much better compression.
+func buildOfflineBundle(root string, pagePaths []string) ([]byte, error) {
+	if len(pagePaths) == 0 {
+		return nil, fmt.Errorf("no pages for offline bundle")
+	}
+	entries := make([]offlineBundleEntry, 0, len(pagePaths))
+	relPaths := make([]string, 0, len(pagePaths))
+	var total int64
+	for _, page := range pagePaths {
+		rel := strings.TrimPrefix(page, "/")
+		if rel == "" {
+			rel = "index.html"
+		} else if strings.HasSuffix(rel, "/") {
+			rel += "index.html"
+		}
+		info, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel)))
+		if err != nil {
+			return nil, fmt.Errorf("stat bundle page %s: %w", page, err)
+		}
+		entries = append(entries, offlineBundleEntry{Path: page, Offset: total, Length: int(info.Size())})
+		relPaths = append(relPaths, rel)
+		total += info.Size()
+	}
+	header, err := json.Marshal(entries)
+	if err != nil {
+		return nil, fmt.Errorf("marshal bundle header: %w", err)
+	}
+	if uint64(len(header)) > uint64(^uint32(0)) {
+		return nil, fmt.Errorf("bundle header too large")
+	}
+	var out bytes.Buffer
+	out.Grow(4 + len(header) + int(total))
+	var lenBuf [4]byte
+	binary.BigEndian.PutUint32(lenBuf[:], uint32(len(header)))
+	out.Write(lenBuf[:])
+	out.Write(header)
+	for _, rel := range relPaths {
+		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
+		if err != nil {
+			return nil, fmt.Errorf("read bundle page %s: %w", rel, err)
+		}
+		out.Write(data)
+	}
+	if int64(out.Len()) != int64(4+len(header))+total {
+		return nil, fmt.Errorf("bundle size mismatch")
+	}
+	return out.Bytes(), nil
 }
 
 func hashBookField(h hash.Hash, s string) {
