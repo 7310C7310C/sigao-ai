@@ -604,20 +604,24 @@
     function syncVerse(meta) {
       meta.verse.classList.toggle('is-bookmarked', !!markedMap[meta.key]);
     }
-    function isOnVerseText(vt, x, y) {
-      if (typeof x !== 'number' || typeof y !== 'number' || !isFinite(x) || !isFinite(y)) return false;
+    function findVerseTextRect(vt, x, y) {
+      if (typeof x !== 'number' || typeof y !== 'number' || !isFinite(x) || !isFinite(y)) return null;
       try {
         var range = document.createRange();
         range.selectNodeContents(vt);
         var rects = range.getClientRects();
         for (var i = 0; i < rects.length; i++) {
           var r = rects[i];
-          if (x >= r.left - 2 && x <= r.right + 2 && y >= r.top - 2 && y <= r.bottom + 2) return true;
+          if (r.width <= 0 || r.height <= 0) continue;
+          if (x >= r.left - 2 && x <= r.right + 2 && y >= r.top - 2 && y <= r.bottom + 2) return r;
         }
       } catch (e) {}
-      return false;
+      return null;
     }
-    function openPopover(meta, anchorX, anchorY, pointerType) {
+    function isOnVerseText(vt, x, y) {
+      return !!findVerseTextRect(vt, x, y);
+    }
+    function openPopover(meta, anchorX, anchorY) {
       if (active && active !== meta) active.verse.classList.remove('is-mark-active');
       active = meta;
       meta.verse.classList.add('is-mark-active');
@@ -633,11 +637,14 @@
       var ph = popover.offsetHeight;
       var half = pw / 2;
       var x = Math.max(8 + half, Math.min(window.innerWidth - 8 - half, ax));
-      var gap = pointerType === 'mouse' ? 12 : 22;
-      var top = ay - ph - gap;
+      var line = findVerseTextRect(meta.vt, ax, ay);
+      var lineTop = line ? line.top : rect.top;
+      var lineBottom = line ? line.bottom : rect.bottom;
+      var gap = 12;
+      var top = lineTop - ph - gap;
       var below = false;
       if (top < 8) {
-        top = ay + gap;
+        top = lineBottom + gap;
         below = true;
       }
       if (top + ph > window.innerHeight - 8) top = Math.max(8, window.innerHeight - ph - 8);
@@ -646,7 +653,6 @@
       var arrowX = Math.max(14, Math.min(pw - 14, ax - (x - half)));
       popover.style.setProperty('--arrow-x', Math.round(arrowX) + 'px');
       popover.classList.toggle('is-below', below);
-      try { actionBtn.focus({ preventScroll: true }); } catch (e) { try { actionBtn.focus(); } catch (e2) {} }
     }
     function closePopover() {
       if (active) {
@@ -743,21 +749,20 @@
         }
         cancelPress();
         setPressing(meta);
-        pressStart = { x: e.clientX, y: e.clientY, pointerType: lastPointerType, meta: meta };
+        pressStart = { x: e.clientX, y: e.clientY, meta: meta };
         pressTimer = setTimeout(function () {
           pressTimer = null;
           if (!pressStart) return;
           var target = pressStart.meta;
           var sx = pressStart.x;
           var sy = pressStart.y;
-          var pt = pressStart.pointerType;
           pressStart = null;
           suppressNextClick = true;
           try {
             var sel = window.getSelection();
             if (sel) sel.removeAllRanges();
           } catch (err) {}
-          openPopover(target, sx, sy, pt);
+          openPopover(target, sx, sy);
         }, 450);
       });
       v.addEventListener('pointermove', function (e) {
@@ -803,7 +808,7 @@
           ax = point.x;
           ay = point.y;
         }
-        openPopover(meta, ax, ay, pointerType);
+        openPopover(meta, ax, ay);
       });
     });
   }
