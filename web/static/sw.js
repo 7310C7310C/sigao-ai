@@ -1,15 +1,36 @@
-/* Sigao service worker: offline reading for visited pages, downloaded books and assets. */
+/* Sigao service worker: offline reading for visited pages, downloaded books, full-site package and assets. */
 (function () {
   'use strict';
-  // Cache names are intentionally stable across site releases so downloaded
-  // books survive app.js/CSS/SW version changes. Asset URLs carry ?v= hashes.
+  // Stable cache names survive releases. The active full-site page cache is
+  // content-addressed (sigao-site-<hash>-<ts>) and selected via a pointer
+  // stored in SITE_META, so updates can stage a complete replacement before
+  // switching atomically.
   var OFFLINE = 'sigao-offline-v1';
   var PAGES = 'sigao-pages-v1';
-  var SITE = 'sigao-site-v1';
+  var SITE_META = 'sigao-site-meta-v1';
   var ASSETS = 'sigao-assets-v1';
-  var KEEP = [OFFLINE, PAGES, SITE, ASSETS];
+  var KEEP = [OFFLINE, PAGES, ASSETS, SITE_META];
   var CACHE_PREFIX = 'sigao-';
+  var SITE_ACTIVE_PATH = '/__sigao_offline_site_active__';
   var MAX_RUNTIME_PAGES = 80;
+
+  function activeSiteCacheName() {
+    return caches.open(SITE_META).then(function (cache) {
+      return cache.match(new Request(self.location.origin + SITE_ACTIVE_PATH));
+    }).then(function (res) {
+      if (!res) return '';
+      return res.json().then(function (value) {
+        return value && typeof value.cacheName === 'string' ? value.cacheName : '';
+      }, function () { return ''; });
+    }).catch(function () { return ''; });
+  }
+
+  function openSiteCache() {
+    return activeSiteCacheName().then(function (name) {
+      if (!name) return null;
+      return caches.open(name);
+    });
+  }
 
   function offlinePage() {
     var html = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>离线 · 思高小助手</title>' +
@@ -39,19 +60,36 @@
       return matchPage(cache, req, url);
     }).then(function (hit) {
       if (hit) return hit;
-      return caches.open(OFFLINE).then(function (cache) {
-        return matchPage(cache, req, url);
+      return openSiteCache().then(function (cache) {
+        return cache ? matchPage(cache, req, url) : null;
       });
     }).then(function (hit) {
       if (hit) return hit;
-      return caches.open(SITE).then(function (cache) {
+      return caches.open(OFFLINE).then(function (cache) {
+        return matchPage(cache, req, url);
+      });
+    });
+  }
+
+  function findOfflineManagerPage(req, url) {
+    return caches.open(PAGES).then(function (cache) {
+      return matchPage(cache, req, url);
+    }).then(function (hit) {
+      if (hit) return hit;
+      return openSiteCache().then(function (cache) {
+        return cache ? matchPage(cache, req, url) : null;
+      });
+    }).then(function (hit) {
+      if (hit) return hit;
+      return caches.open(OFFLINE).then(function (cache) {
         return matchPage(cache, req, url);
       });
     });
   }
 
   function findSearchShell() {
-    return caches.open(SITE).then(function (cache) {
+    return openSiteCache().then(function (cache) {
+      if (!cache) return null;
       return cache.match(new Request(self.location.origin + '/offline-search/'), { ignoreSearch: true });
     });
   }
@@ -66,12 +104,14 @@
 
   self.addEventListener('activate', function (event) {
     event.waitUntil(
-      caches.keys().then(function (keys) {
-        return Promise.all(keys.map(function (key) {
-          if (key.indexOf(CACHE_PREFIX) === 0 && KEEP.indexOf(key) === -1) {
-            return caches.delete(key);
-          }
-        }));
+      activeSiteCacheName().then(function (activeSite) {
+        return caches.keys().then(function (keys) {
+          return Promise.all(keys.map(function (key) {
+            if (KEEP.indexOf(key) >= 0) return;
+            if (key === activeSite) return;
+            if (key.indexOf(CACHE_PREFIX) === 0) return caches.delete(key);
+          }));
+        });
       }).then(function () { return self.clients.claim(); })
     );
   });
@@ -123,19 +163,7 @@
             });
           }
           if (path === '/offline/' || path === '/offline') {
-            return caches.open(PAGES).then(function (cache) {
-              return matchPage(cache, req, url);
-            }).then(function (hit) {
-              if (hit) return hit;
-              return caches.open(SITE).then(function (cache) {
-                return matchPage(cache, req, url);
-              });
-            }).then(function (hit) {
-              if (hit) return hit;
-              return caches.open(OFFLINE).then(function (cache) {
-                return matchPage(cache, req, url);
-              });
-            }).then(function (hit) {
+            return findOfflineManagerPage(req, url).then(function (hit) {
               return hit || offlinePage();
             });
           }

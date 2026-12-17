@@ -1,6 +1,7 @@
 (function () {
   'use strict';
-  var SITE_CACHE = 'sigao-site-v1';
+  var SITE_META_CACHE = 'sigao-site-meta-v1';
+  var SITE_ACTIVE_PATH = '/__sigao_offline_site_active__';
   var ASSETS_CACHE = 'sigao-assets-v1';
   var SITE_KEY = 'sigao.offline.site.v1';
   var BOOKS_KEY = 'sigao.offline.books.v1';
@@ -60,13 +61,35 @@
     function abs(path) {
       return /^https?:\/\//.test(path) ? path : location.origin + path;
     }
-    function getMeta() {
-      var meta = readJSON(SITE_KEY, null);
-      if (!meta || typeof meta !== 'object' || typeof meta.pages !== 'number' || meta.pages <= 0) return null;
-      return meta;
+    function activeKeyURL() {
+      return location.origin + SITE_ACTIVE_PATH;
     }
-    function currentMeta() {
-      return downloaded ? siteMeta : null;
+    function normalizePointer(value) {
+      if (!value || typeof value !== 'object' || typeof value.cacheName !== 'string' || !value.cacheName) return null;
+      if (typeof value.pages !== 'number' || value.pages <= 0) return null;
+      if (typeof value.indexURL !== 'string' || !value.indexURL) return null;
+      if (typeof value.manifestURL !== 'string') return null;
+      return value;
+    }
+    function readPointer() {
+      return caches.open(SITE_META_CACHE).then(function (cache) {
+        return cache.match(activeKeyURL());
+      }).then(function (res) {
+        if (!res) return null;
+        return res.json().then(function (value) { return normalizePointer(value); }, function () { return null; });
+      }).catch(function () { return null; });
+    }
+    function writePointer(pointer) {
+      return caches.open(SITE_META_CACHE).then(function (cache) {
+        return cache.put(activeKeyURL(), new Response(JSON.stringify(pointer), {
+          headers: { 'Content-Type': 'application/json' }
+        }));
+      });
+    }
+    function clearActivePointer() {
+      return caches.open(SITE_META_CACHE).then(function (cache) {
+        return cache.delete(activeKeyURL());
+      }).catch(function () {});
     }
     function isPackageAsset(req) {
       try {
@@ -80,6 +103,33 @@
       return cache.keys().then(function (keys) {
         return Promise.all(keys.map(function (req) { return cache.delete(req); }));
       });
+    }
+    function cleanupStaleSiteCaches(keepName) {
+      return caches.keys().then(function (keys) {
+        return Promise.all(keys.map(function (name) {
+          if (name.indexOf('sigao-site-') === 0 && name !== SITE_META_CACHE && name !== keepName) {
+            return caches.delete(name);
+          }
+        }));
+      }).catch(function () {});
+    }
+    function prunePackageAssets(keepManifestURL, keepIndexURL) {
+      var keepManifest = abs(keepManifestURL || '');
+      var keepIndex = abs(keepIndexURL || '');
+      return caches.open(ASSETS_CACHE).then(function (cache) {
+        return cache.keys().then(function (keys) {
+          return Promise.all(keys.map(function (req) {
+            var path = '';
+            try { path = new URL(req.url).pathname; } catch (e) {}
+            if (path.indexOf('/assets/offline-manifest-') === 0 && req.url !== keepManifest) {
+              return cache.delete(req);
+            }
+            if (path.indexOf('/assets/offline-search-') === 0 && req.url !== keepIndex) {
+              return cache.delete(req);
+            }
+          }));
+        });
+      }).catch(function () {});
     }
     function formatTime(ts) {
       if (!ts) return '';
@@ -130,8 +180,8 @@
           setStatus('正在下载全站离线包 ' + progress.done + ' / ' + progress.total + ' 页…', false);
         } else if (phase === 'assets') {
           setStatus('正在缓存搜索索引与页面资源…', false);
-        } else if (phase === 'prune') {
-          setStatus('正在整理全站离线包…', false);
+        } else if (phase === 'commit') {
+          setStatus('正在启用全站离线包…', false);
         } else {
           setStatus('正在准备全站离线下载…', false);
         }
@@ -148,7 +198,7 @@
         return;
       }
       cancelBtn.hidden = true;
-      var meta = currentMeta();
+      var meta = downloaded ? siteMeta : null;
       if (downloaded && meta) {
         var mismatch = !!(manifestURL && meta.manifestURL && meta.manifestURL !== manifestURL);
         var text = '已离线全站 · ' + meta.pages + ' 页 · 本地搜索可用';
@@ -178,45 +228,51 @@
       downloadBtn.disabled = false;
       removeBtn.hidden = true;
     }
+    function clearBrokenPackage() {
+      return clearActivePointer().then(function () {
+        return cleanupStaleSiteCaches('');
+      }).then(function () {
+        return prunePackageAssets('', '');
+      }).then(function () {
+        storageRemove(SITE_KEY);
+      });
+    }
     function refresh() {
       if (state !== 'idle') return Promise.resolve();
       var seq = ++refreshSeq;
-      return Promise.all([caches.open(SITE_CACHE), caches.open(ASSETS_CACHE)]).then(function (opened) {
-        var siteCache = opened[0];
-        var assetCache = opened[1];
-        return siteCache.keys().then(function (keys) {
-          var meta = getMeta();
-          if (!meta) {
-            if (seq !== refreshSeq || state !== 'idle') return;
-            downloaded = false;
-            siteMeta = null;
+      return readPointer().then(function (pointer) {
+        if (seq !== refreshSeq || state !== 'idle') return;
+        if (!pointer) {
+          downloaded = false;
+          siteMeta = null;
+          storageRemove(SITE_KEY);
+          return cleanupStaleSiteCaches('').then(function () {
+            return prunePackageAssets('', '');
+          }).then(function () {
+            if (seq === refreshSeq && state === 'idle') render();
+          });
+        }
+        return Promise.all([
+          caches.open(pointer.cacheName).then(function (cache) { return cache.keys(); }).catch(function () { return []; }),
+          caches.open(ASSETS_CACHE).then(function (cache) { return cache.match(abs(pointer.indexURL)); }).catch(function () { return null; })
+        ]).then(function (result) {
+          if (seq !== refreshSeq || state !== 'idle') return;
+          var complete = result[0].length >= pointer.pages && !!result[1];
+          if (complete) {
+            downloaded = true;
+            siteMeta = pointer;
+            writeJSON(SITE_KEY, pointer);
             render();
             return;
           }
-          return assetCache.match(abs(meta.indexURL || '')).then(function (indexHit) {
-            if (seq !== refreshSeq || state !== 'idle') return;
-            var complete = keys.length >= meta.pages && !!indexHit;
-            if (complete) {
-              downloaded = true;
-              siteMeta = meta;
+          downloaded = false;
+          siteMeta = null;
+          return clearBrokenPackage().then(function () {
+            if (seq === refreshSeq && state === 'idle') {
+              lastError = '离线包不完整，已清除残留，请重新下载。';
+              lastIsError = true;
               render();
-              return;
             }
-            downloaded = false;
-            siteMeta = null;
-            storageRemove(SITE_KEY);
-            return Promise.all([
-              deleteAllKeys(siteCache),
-              assetCache.keys().then(function (assetKeys) {
-                return Promise.all(assetKeys.filter(isPackageAsset).map(function (req) { return assetCache.delete(req); }));
-              })
-            ]).then(function () {
-              if (seq === refreshSeq && state === 'idle') {
-                lastError = '离线包不完整，已清除残留，请重新下载。';
-                lastIsError = true;
-                render();
-              }
-            });
           });
         });
       }).catch(function () {
@@ -252,29 +308,37 @@
         if (failure) throw failure;
       });
     }
-    function cleanupPartial() {
-      return caches.open(SITE_CACHE).then(function (cache) {
-        return deleteAllKeys(cache);
-      }).catch(function () {}).then(function () {
-        return caches.open(ASSETS_CACHE).then(function (cache) {
-          return cache.keys().then(function (keys) {
-            return Promise.all(keys.filter(isPackageAsset).map(function (req) { return cache.delete(req); }));
-          });
-        });
-      }).catch(function () {});
+    function manifestToken(url) {
+      var m = /offline-manifest-([a-z0-9]+)\.json/i.exec(url || '');
+      return m ? m[1] : 'build';
     }
-    function finishFailure(err, wasDownloaded) {
+    function finishFailure(err, wasDownloaded, targetCacheName) {
       var cancelled = cancelRequested || (err && err.name === 'AbortError');
       var quota = !!(err && (err.name === 'QuotaExceededError' || err.code === 22));
       state = 'idle';
       phase = '';
       cancelling = false;
       cancelRequested = false;
+      var cleanup = Promise.resolve();
+      if (targetCacheName) {
+        cleanup = cleanup.then(function () {
+          return caches.open(targetCacheName).then(deleteAllKeys).catch(function () {}).then(function () {
+            return caches.delete(targetCacheName);
+          }).catch(function () {});
+        });
+      }
+      cleanup = cleanup.then(function () {
+        if (wasDownloaded && siteMeta) {
+          return prunePackageAssets(siteMeta.manifestURL, siteMeta.indexURL);
+        }
+        return prunePackageAssets('', '');
+      });
       if (wasDownloaded) {
         downloaded = true;
         lastError = cancelled ? '已取消更新，已保留原离线内容。' : (quota ? '存储空间不足，更新失败，已保留原离线内容。' : '更新失败，已保留原离线内容。');
         lastIsError = !cancelled;
         render();
+        cleanup.then(function () { if (state === 'idle') render(); });
         return;
       }
       downloaded = false;
@@ -283,13 +347,12 @@
       lastError = cancelled ? '已取消下载，未保留不完整内容。' : (quota ? '存储空间不足，无法下载全站离线包。' : '下载全站离线包失败，请检查网络后重试。');
       lastIsError = !cancelled;
       render();
-      cleanupPartial().then(function () {
-        if (state === 'idle') render();
-      });
+      cleanup.then(function () { if (state === 'idle') render(); });
     }
     function startDownload() {
       if (state !== 'idle' || !isOnline()) return;
       var wasDownloaded = downloaded;
+      var targetCacheName = null;
       state = 'downloading';
       phase = 'manifest';
       progress = { done: 0, total: 0 };
@@ -308,24 +371,23 @@
             !Array.isArray(manifest.assets) || typeof manifest.searchIndex !== 'string' || !manifest.searchIndex) {
           throw new Error('manifest content');
         }
-        var siteCache = null;
-        var assetCache = null;
+        targetCacheName = 'sigao-site-' + manifestToken(manifestURL) + '-' + Date.now();
         progress = { done: 0, total: manifest.pages.length };
         phase = 'pages';
         render();
-        return Promise.all([caches.open(SITE_CACHE), caches.open(ASSETS_CACHE)]).then(function (opened) {
-          siteCache = opened[0];
-          assetCache = opened[1];
-          return runPool(manifest.pages, 6, function (path) {
-            if (cancelRequested) throw abortError();
-            var url = abs(path);
-            return fetch(url, fetchOptions()).then(function (res) {
-              if (!res || !res.ok) throw new Error('page');
-              var type = res.headers.get('content-type') || '';
-              if (type.indexOf('text/html') === -1) throw new Error('page type');
-              return siteCache.put(url, res).then(function () {
-                progress.done += 1;
-                if (progress.done === progress.total || progress.done % 4 === 0) render();
+        return caches.open(targetCacheName).then(function (targetCache) {
+          return deleteAllKeys(targetCache).then(function () {
+            return runPool(manifest.pages, 6, function (path) {
+              if (cancelRequested) throw abortError();
+              var url = abs(path);
+              return fetch(url, fetchOptions()).then(function (res) {
+                if (!res || !res.ok) throw new Error('page');
+                var type = res.headers.get('content-type') || '';
+                if (type.indexOf('text/html') === -1) throw new Error('page type');
+                return targetCache.put(url, res).then(function () {
+                  progress.done += 1;
+                  if (progress.done === progress.total || progress.done % 4 === 0) render();
+                });
               });
             });
           });
@@ -333,52 +395,51 @@
           if (cancelRequested) throw abortError();
           phase = 'assets';
           render();
-          var seen = {};
-          var urls = manifest.assets.concat([manifest.searchIndex]).filter(function (path) {
-            if (!path || seen[path]) return false;
-            seen[path] = true;
-            return true;
-          });
-          return runPool(urls, 4, function (path) {
-            if (cancelRequested) throw abortError();
-            var url = abs(path);
-            return fetch(url, fetchOptions()).then(function (res) {
-              if (!res || !res.ok) throw new Error('asset');
-              return assetCache.put(url, res);
+          return caches.open(ASSETS_CACHE).then(function (assetCache) {
+            var seen = {};
+            var urls = manifest.assets.concat([manifest.searchIndex]).filter(function (path) {
+              if (!path || seen[path]) return false;
+              seen[path] = true;
+              return true;
+            });
+            return runPool(urls, 4, function (path) {
+              if (cancelRequested) throw abortError();
+              var url = abs(path);
+              return fetch(url, fetchOptions()).then(function (res) {
+                if (!res || !res.ok) throw new Error('asset');
+                return assetCache.put(url, res);
+              });
             });
           });
         }).then(function () {
           if (cancelRequested) throw abortError();
-          phase = 'prune';
+          phase = 'commit';
           render();
-          var keep = {};
-          manifest.pages.forEach(function (path) { keep[abs(path)] = true; });
-          return siteCache.keys().then(function (keys) {
-            return Promise.all(keys.map(function (req) {
-              if (!keep[req.url]) return siteCache.delete(req);
-            }));
-          });
-        }).then(function () {
-          if (cancelRequested) throw abortError();
-          var meta = {
+          var pointer = {
+            cacheName: targetCacheName,
             manifestURL: manifestURL,
             pages: manifest.pages.length,
             indexURL: manifest.searchIndex,
             updatedAt: Date.now()
           };
-          siteMeta = meta;
-          writeJSON(SITE_KEY, meta);
-          downloaded = true;
-          state = 'idle';
-          phase = '';
-          cancelling = false;
-          cancelRequested = false;
-          lastError = '';
-          lastIsError = false;
-          render();
+          return writePointer(pointer).then(function () {
+            writeJSON(SITE_KEY, pointer);
+            siteMeta = pointer;
+            downloaded = true;
+            state = 'idle';
+            phase = '';
+            cancelling = false;
+            cancelRequested = false;
+            lastError = '';
+            lastIsError = false;
+            render();
+            cleanupStaleSiteCaches(targetCacheName).then(function () {
+              return prunePackageAssets(pointer.manifestURL, pointer.indexURL);
+            }).catch(function () {});
+          });
         });
       }).catch(function (err) {
-        finishFailure(err, wasDownloaded);
+        finishFailure(err, wasDownloaded, targetCacheName);
       });
     }
     function cancelDownload() {
@@ -397,14 +458,11 @@
       lastError = '';
       lastIsError = false;
       render();
-      Promise.all([
-        caches.open(SITE_CACHE).then(deleteAllKeys),
-        caches.open(ASSETS_CACHE).then(function (cache) {
-          return cache.keys().then(function (keys) {
-            return Promise.all(keys.filter(isPackageAsset).map(function (req) { return cache.delete(req); }));
-          });
-        })
-      ]).then(function () {
+      clearActivePointer().then(function () {
+        return cleanupStaleSiteCaches('');
+      }).then(function () {
+        return prunePackageAssets('', '');
+      }).then(function () {
         storageRemove(SITE_KEY);
         downloaded = false;
         siteMeta = null;

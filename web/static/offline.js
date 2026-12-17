@@ -3,9 +3,9 @@
   var OFFLINE_BOOKS_KEY = 'sigao.offline.books.v1';
   var OFFLINE_CACHE = 'sigao-offline-v1';
   var PAGES_CACHE = 'sigao-pages-v1';
-  var SITE_CACHE = 'sigao-site-v1';
+  var SITE_META_CACHE = 'sigao-site-meta-v1';
+  var SITE_ACTIVE_PATH = '/__sigao_offline_site_active__';
   var ASSETS_CACHE = 'sigao-assets-v1';
-  var SITE_KEY = 'sigao.offline.site.v1';
 
   function toArray(list) {
     return Array.prototype.slice.call(list || []);
@@ -76,14 +76,20 @@
       return books && typeof books === 'object' ? books : {};
     }
     function siteIncludesBook() {
-      var site = readJSON(SITE_KEY, null);
-      if (!site || typeof site !== 'object' || !site.pages) return Promise.resolve(false);
-      return caches.open(SITE_CACHE).then(function (cache) {
-        return Promise.all([
-          cache.keys(),
-          cache.match(pageURL, { ignoreSearch: true })
-        ]).then(function (result) {
-          return !!result[1] && result[0].length >= site.pages;
+      return caches.open(SITE_META_CACHE).then(function (metaCache) {
+        return metaCache.match(location.origin + SITE_ACTIVE_PATH);
+      }).then(function (res) {
+        if (!res) return null;
+        return res.json().then(function (value) { return value; }, function () { return null; });
+      }).then(function (pointer) {
+        if (!pointer || typeof pointer !== 'object' || typeof pointer.cacheName !== 'string' || !pointer.pages) return false;
+        return caches.open(pointer.cacheName).then(function (cache) {
+          return Promise.all([
+            cache.keys(),
+            cache.match(pageURL, { ignoreSearch: true })
+          ]).then(function (result) {
+            return !!result[1] && result[0].length >= pointer.pages;
+          });
         });
       }).catch(function () { return false; });
     }
