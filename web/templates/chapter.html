@@ -72,14 +72,13 @@
         {{else}}
         <span class="nav-btn disabled" aria-disabled="true"><span class="nav-arrow" aria-hidden="true">←</span><span class="nav-label">上一章</span></span>
         {{end}}
+        <p class="chapter-back"><a class="btn btn-ghost" href="/book/{{.Book.Slug}}/">返回《{{.Book.Name}}》目录</a></p>
         {{if .Next}}
         <a class="nav-btn" href="{{.NextURL}}" rel="next"><span class="nav-label">{{.NextLabel}}</span><span class="nav-arrow" aria-hidden="true">→</span></a>
         {{else}}
         <span class="nav-btn disabled" aria-disabled="true"><span class="nav-label">下一章</span><span class="nav-arrow" aria-hidden="true">→</span></span>
         {{end}}
       </nav>
-
-      <p class="chapter-back"><a class="btn btn-ghost" href="/book/{{.Book.Slug}}/">返回《{{.Book.Name}}》目录</a></p>
     </article>
   </div>
 
