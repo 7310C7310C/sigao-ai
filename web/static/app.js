@@ -611,7 +611,6 @@
       v.replaceChild(btn, vn);
       function sync() {
         var marked = !!markedMap[key];
-        btn.classList.toggle('is-bookmarked', marked);
         btn.setAttribute('aria-pressed', marked ? 'true' : 'false');
         btn.setAttribute('aria-label', (marked ? '取消收藏第 ' : '收藏第 ') + verseRef + ' 节');
         btn.setAttribute('title', marked ? '取消收藏本节' : '收藏本节');
