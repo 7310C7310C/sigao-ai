@@ -590,6 +590,17 @@
     popover.appendChild(actionBtn);
     document.body.appendChild(popover);
     var active = null;
+    var pressing = null;
+    function setPressing(meta) {
+      if (pressing && pressing !== meta) pressing.verse.classList.remove('is-pressing');
+      pressing = meta;
+      if (meta) meta.verse.classList.add('is-pressing');
+    }
+    function clearPressing() {
+      if (!pressing) return;
+      pressing.verse.classList.remove('is-pressing');
+      pressing = null;
+    }
     function syncVerse(meta) {
       meta.verse.classList.toggle('is-bookmarked', !!markedMap[meta.key]);
     }
@@ -607,7 +618,9 @@
       return false;
     }
     function openPopover(meta, anchorX, anchorY, pointerType) {
+      if (active && active !== meta) active.verse.classList.remove('is-mark-active');
       active = meta;
+      meta.verse.classList.add('is-mark-active');
       var marked = !!markedMap[meta.key];
       actionBtn.textContent = marked ? '取消收藏' : '收藏';
       actionBtn.setAttribute('aria-label', marked ? '取消收藏本节' : '收藏本节');
@@ -636,9 +649,12 @@
       try { actionBtn.focus({ preventScroll: true }); } catch (e) { try { actionBtn.focus(); } catch (e2) {} }
     }
     function closePopover() {
+      if (active) {
+        active.verse.classList.remove('is-mark-active');
+        active = null;
+      }
       if (popover.hidden) return;
       popover.hidden = true;
-      active = null;
     }
     function hasTextSelection() {
       try {
@@ -677,18 +693,24 @@
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') closePopover();
     });
+    window.addEventListener('pointerup', clearPressing, true);
+    window.addEventListener('pointercancel', clearPressing, true);
 
     var lastPointerType = '';
     var lastPointerPoint = null;
     var pressTimer = null;
     var pressStart = null;
     var suppressNextClick = false;
-    function cancelPress() {
+    function clearPressTimer() {
       if (pressTimer) {
         clearTimeout(pressTimer);
         pressTimer = null;
       }
       pressStart = null;
+    }
+    function cancelPress() {
+      clearPressTimer();
+      clearPressing();
     }
     var verses = toArray(document.querySelectorAll('.verse:not(.note)[data-line]'));
     verses.forEach(function (v) {
@@ -712,10 +734,15 @@
         lastPointerPoint = null;
         suppressNextClick = false;
         if (!isOnVerseText(vt, e.clientX, e.clientY)) return;
-        lastPointerPoint = { x: e.clientX, y: e.clientY };
-        if (lastPointerType === 'mouse') return;
         if (e.button && e.button !== 0) return;
+        lastPointerPoint = { x: e.clientX, y: e.clientY };
+        if (lastPointerType === 'mouse') {
+          clearPressTimer();
+          setPressing(meta);
+          return;
+        }
         cancelPress();
+        setPressing(meta);
         pressStart = { x: e.clientX, y: e.clientY, pointerType: lastPointerType, meta: meta };
         pressTimer = setTimeout(function () {
           pressTimer = null;
@@ -744,6 +771,7 @@
       v.addEventListener('pointercancel', cancelPress);
       v.addEventListener('pointerleave', function (e) {
         if (e.pointerType && e.pointerType !== 'mouse') cancelPress();
+        else clearPressing();
       });
       v.addEventListener('contextmenu', function (e) {
         if (lastPointerType && lastPointerType !== 'mouse' && lastPointerPoint && isOnVerseText(vt, lastPointerPoint.x, lastPointerPoint.y)) e.preventDefault();

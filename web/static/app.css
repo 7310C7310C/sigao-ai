@@ -204,6 +204,8 @@ mark{background:var(--mark);color:inherit;padding:0 .12em;border-radius:3px;}
 .empty-title{margin:0 0 .35rem;font-family:var(--serif);font-size:1.15rem;font-weight:700;color:var(--ink);}
 .verse{position:relative;}
 .verse:not(.note) .vt{-webkit-touch-callout:none;}
+.verse:not(.note) .vtx{border-radius:4px;transition:background-color .14s ease,color .14s ease,box-shadow .14s ease;-webkit-box-decoration-break:clone;box-decoration-break:clone;}
+.verse:not(.note).is-pressing .vtx,.verse:not(.note).is-mark-active .vtx{background:var(--accent-soft);color:var(--accent-text);box-shadow:0 0 0 2px var(--accent-soft);}
 .verse.is-bookmarked .vt{color:var(--accent-text);text-decoration-line:underline;text-decoration-color:var(--accent-text);text-decoration-thickness:.1em;text-underline-offset:.18em;}
 .verse-mark-popover{position:fixed;z-index:78;transform:translateX(-50%);padding:.25rem;border:1px solid var(--line);border-radius:10px;background:var(--card);box-shadow:var(--shadow-lg);}
 .verse-mark-popover::after{content:"";position:absolute;left:var(--arrow-x,50%);bottom:-6px;width:10px;height:10px;background:var(--card);border-right:1px solid var(--line);border-bottom:1px solid var(--line);transform:translateX(-50%) rotate(45deg);}

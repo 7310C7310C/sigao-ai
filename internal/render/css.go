@@ -34,7 +34,7 @@ type cssAsset struct {
 
 var dynamicPageClasses = map[string][]string{
 	"home.html":    {"reading-card-link", "reading-kicker", "reading-title"},
-	"chapter.html": {"note", "ref", "ai-refs", "is-bookmarked", "verse-mark-popover", "verse-mark-action", "is-below"},
+	"chapter.html": {"note", "ref", "ai-refs", "is-bookmarked", "is-pressing", "is-mark-active", "verse-mark-popover", "verse-mark-action", "is-below"},
 	"book.html":    {"is-error"},
 	"offline.html": {
 		"is-error", "offline-book-item", "offline-book-item-copy", "offline-book-link",
