@@ -111,7 +111,7 @@ func TestCSSSubsetPerTemplate(t *testing.T) {
 		},
 		"book.html": {
 			data:    render.BookPage{Site: site, Title: "书", Canonical: site.URL + "/book/matthew/", Book: book, Chapters: []render.ChapterLink{{Number: 1, URL: "/book/matthew/1/"}}},
-			want:    []string{".chapter-grid", ".meta-row", ".chip-neutral", ".offline-book"},
+			want:    []string{".chapter-grid", ".meta-row", ".chip-neutral", ".offline-book", ".download-progress", ".download-progress-bar"},
 			notWant: []string{".verse .vt", ".testament-title", ".search-form"},
 		},
 		"chapter.html": {
@@ -432,7 +432,7 @@ func TestOfflineTemplatesAndAssets(t *testing.T) {
 	oh := string(offlineHTML)
 	for _, want := range []string{
 		`id="offline-page"`, `data-manifest-url="/assets/offline-manifest-abc.json"`,
-		`id="offline-site-panel"`, `id="offline-site-download"`, `id="offline-site-remove"`,
+		`id="offline-site-panel"`, `id="offline-site-download"`, `id="offline-site-remove"`, `id="offline-site-progress"`, `id="offline-site-progress-bar"`, `role="progressbar"`,
 		`<script src="` + site.AssetOfflineSiteJS + `" defer></script>`,
 	} {
 		if !strings.Contains(oh, want) {
@@ -443,7 +443,7 @@ func TestOfflineTemplatesAndAssets(t *testing.T) {
 		t.Error("offline.html should not load offline-search.js")
 	}
 	// Inline CSS subset must contain both static and dynamic offline rules.
-	for _, want := range []string{".offline-book", ".offline-status.is-error", ".offline-actions .btn", ".offline-meta", ".offline-note"} {
+	for _, want := range []string{".offline-book", ".offline-status.is-error", ".download-progress", ".download-progress-bar", "@keyframes download-progress-slide", ".offline-actions .btn", ".offline-meta", ".offline-note"} {
 		if !strings.Contains(oh, want) {
 			t.Errorf("offline.html CSS subset missing %q", want)
 		}

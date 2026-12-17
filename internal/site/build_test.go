@@ -241,10 +241,15 @@ func TestBuilderBuildAndRepublish(t *testing.T) {
 		Release      string            `json:"release"`
 		SearchIndex  string            `json:"searchIndex"`
 		Bundle       string            `json:"bundle"`
+		BundleSize   int64             `json:"bundleSize"`
 		CSP          string            `json:"csp"`
 		Assets       []string          `json:"assets"`
 		Pages        []string          `json:"pages"`
 		BookVersions map[string]string `json:"bookVersions"`
+		BookBundles  map[string]struct {
+			URL  string `json:"url"`
+			Size int64  `json:"size"`
+		} `json:"bookBundles"`
 	}
 	manifestBytes, err := os.ReadFile(manifestNames[0])
 	if err != nil {
@@ -264,12 +269,70 @@ func TestBuilderBuildAndRepublish(t *testing.T) {
 	if manifest.Bundle == "" || !strings.HasPrefix(manifest.Bundle, "/assets/offline-bundle-") || !strings.Contains(manifest.CSP, "default-src 'self'") {
 		t.Errorf("manifest bundle/csp unexpected: %q / %q", manifest.Bundle, manifest.CSP)
 	}
+	if len(manifest.BookBundles) != 2 {
+		t.Errorf("manifest bookBundles = %d, want 2", len(manifest.BookBundles))
+	}
+	for _, slug := range []string{"genesis", "matthew"} {
+		bb, ok := manifest.BookBundles[slug]
+		if !ok || !strings.HasPrefix(bb.URL, "/assets/offline-book-") || !strings.HasSuffix(bb.URL, ".json") || bb.Size <= 0 {
+			t.Errorf("manifest bookBundles[%s] unexpected: %+v", slug, bb)
+			continue
+		}
+		bookBundlePath := filepath.Join(currentDir, filepath.FromSlash(strings.TrimPrefix(bb.URL, "/")))
+		mustExistBuildFile(t, bookBundlePath)
+		mustExistBuildFile(t, bookBundlePath+".gz")
+		bookBundleRaw, err := os.ReadFile(bookBundlePath)
+		if err != nil || int64(len(bookBundleRaw)) != bb.Size || len(bookBundleRaw) < 5 {
+			t.Errorf("book bundle %s size/content mismatch: err=%v len=%d manifest=%d", slug, err, len(bookBundleRaw), bb.Size)
+			continue
+		}
+		bookHeaderLen := int(binary.BigEndian.Uint32(bookBundleRaw[:4]))
+		if bookHeaderLen <= 0 || 4+bookHeaderLen > len(bookBundleRaw) {
+			t.Errorf("book bundle %s header length %d out of range %d", slug, bookHeaderLen, len(bookBundleRaw))
+			continue
+		}
+		var bookEntries []struct {
+			Path   string `json:"p"`
+			Offset int64  `json:"o"`
+			Length int    `json:"l"`
+		}
+		if err := json.Unmarshal(bookBundleRaw[4:4+bookHeaderLen], &bookEntries); err != nil {
+			t.Errorf("decode book bundle %s header: %v", slug, err)
+			continue
+		}
+		if len(bookEntries) != 2 {
+			t.Errorf("book bundle %s entries = %d, want 2", slug, len(bookEntries))
+		}
+		bookPaths := map[string]bool{}
+		bookBodyStart := int64(4 + bookHeaderLen)
+		var bookMaxEnd int64
+		for _, e := range bookEntries {
+			bookPaths[e.Path] = true
+			if e.Offset < 0 || e.Length <= 0 || bookBodyStart+e.Offset+int64(e.Length) > int64(len(bookBundleRaw)) {
+				t.Errorf("book bundle %s entry out of range: %+v", slug, e)
+			}
+			if end := e.Offset + int64(e.Length); end > bookMaxEnd {
+				bookMaxEnd = end
+			}
+		}
+		for _, want := range []string{"/book/" + slug + "/", "/book/" + slug + "/1/"} {
+			if !bookPaths[want] {
+				t.Errorf("book bundle %s missing %q", slug, want)
+			}
+		}
+		if bookBodyStart+bookMaxEnd != int64(len(bookBundleRaw)) {
+			t.Errorf("book bundle %s body size = %d, entries end = %d", slug, int64(len(bookBundleRaw))-bookBodyStart, bookMaxEnd)
+		}
+	}
 	bundlePath := filepath.Join(currentDir, filepath.FromSlash(strings.TrimPrefix(manifest.Bundle, "/")))
 	mustExistBuildFile(t, bundlePath)
 	mustExistBuildFile(t, bundlePath+".gz")
 	bundleRaw, err := os.ReadFile(bundlePath)
 	if err != nil || len(bundleRaw) < 5 {
 		t.Fatalf("read offline bundle: %v (len=%d)", err, len(bundleRaw))
+	}
+	if manifest.BundleSize != int64(len(bundleRaw)) {
+		t.Errorf("manifest bundleSize = %d, want %d", manifest.BundleSize, len(bundleRaw))
 	}
 	headerLen := int(binary.BigEndian.Uint32(bundleRaw[:4]))
 	if headerLen <= 0 || 4+headerLen > len(bundleRaw) {

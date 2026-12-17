@@ -15,6 +15,8 @@
     var panel = document.getElementById('offline-site-panel');
     var statusEl = document.getElementById('offline-site-status');
     var metaEl = document.getElementById('offline-site-meta');
+    var progressEl = document.getElementById('offline-site-progress');
+    var progressBar = document.getElementById('offline-site-progress-bar');
     var downloadBtn = document.getElementById('offline-site-download');
     var cancelBtn = document.getElementById('offline-site-cancel');
     var removeBtn = document.getElementById('offline-site-remove');
@@ -33,6 +35,7 @@
     var lastIsError = false;
     var phase = '';
     var progress = { done: 0, total: 0 };
+    var lastBundleReport = 0;
     var cancelRequested = false;
     var cancelling = false;
     var controller = null;
@@ -146,7 +149,7 @@
             if (path.indexOf('/assets/offline-search-') === 0 && req.url !== keepIndex) {
               return cache.delete(req);
             }
-            if (path.indexOf('/assets/offline-bundle-') === 0) {
+            if (path.indexOf('/assets/offline-bundle-') === 0 || path.indexOf('/assets/offline-book-') === 0) {
               return cache.delete(req);
             }
           }));
@@ -166,6 +169,27 @@
     function setStatus(text, isError) {
       statusEl.textContent = text;
       statusEl.classList.toggle('is-error', !!isError);
+    }
+    function setProgress(percent) {
+      if (!progressEl || !progressBar) return;
+      progressEl.hidden = false;
+      if (percent === null || typeof percent !== 'number' || !isFinite(percent)) {
+        progressEl.setAttribute('data-indeterminate', 'true');
+        progressEl.removeAttribute('aria-valuenow');
+        progressBar.style.width = '35%';
+        return;
+      }
+      var pct = Math.max(0, Math.min(100, Math.round(percent)));
+      progressEl.removeAttribute('data-indeterminate');
+      progressEl.setAttribute('aria-valuenow', String(pct));
+      progressBar.style.width = pct + '%';
+    }
+    function hideProgress() {
+      if (!progressEl) return;
+      progressEl.hidden = true;
+      progressEl.removeAttribute('data-indeterminate');
+      progressEl.setAttribute('aria-valuenow', '0');
+      if (progressBar) progressBar.style.width = '0%';
     }
     function setBooksMessage(text, isError) {
       bookMessage = text || '';
@@ -312,25 +336,37 @@
         cancelBtn.hidden = false;
         cancelBtn.disabled = cancelling;
         cancelBtn.textContent = cancelling ? '正在取消…' : '取消';
+        var pct = null;
         if (cancelling) {
           setStatus('正在取消下载…', false);
+          if (progress.total > 0) pct = progress.done * 100 / progress.total;
         } else if (phase === 'bundle') {
-          setStatus('正在下载全站离线包…', false);
+          if (progress.total > 0) {
+            pct = progress.done * 100 / progress.total;
+            setStatus('正在下载全站离线包 ' + Math.min(100, Math.floor(pct)) + '%…', false);
+          } else {
+            setStatus('正在下载全站离线包…', false);
+          }
         } else if (phase === 'unpack') {
+          if (progress.total > 0) pct = progress.done * 100 / progress.total;
           setStatus('正在解包离线包 ' + progress.done + ' / ' + progress.total + ' 页…', false);
         } else if (phase === 'pages') {
+          if (progress.total > 0) pct = progress.done * 100 / progress.total;
           setStatus('正在下载全站离线包 ' + progress.done + ' / ' + progress.total + ' 页…', false);
         } else if (phase === 'assets') {
           setStatus('正在缓存搜索索引与页面资源…', false);
         } else if (phase === 'commit') {
           setStatus('正在启用全站离线包…', false);
+          pct = 100;
         } else {
           setStatus('正在准备全站离线下载…', false);
         }
+        setProgress(pct);
         metaEl.textContent = '';
         return;
       }
       panel.removeAttribute('aria-busy');
+      hideProgress();
       if (state === 'removing') {
         setStatus('正在删除全站离线包…', false);
         downloadBtn.hidden = true;
@@ -430,6 +466,62 @@
       var opts = { credentials: 'same-origin', cache: 'no-store' };
       if (controller) opts.signal = controller.signal;
       return opts;
+    }
+    function fetchBundle(url, totalSize, onProgress) {
+      return fetch(url, fetchOptions()).then(function (res) {
+        if (!res || !res.ok) throw new Error('bundle');
+        var expected = typeof totalSize === 'number' && totalSize > 0 ? totalSize : 0;
+        if (!res.body || !res.body.getReader) {
+          return res.arrayBuffer().then(function (buffer) {
+            if (onProgress) onProgress(buffer.byteLength, expected);
+            return buffer;
+          });
+        }
+        var reader = res.body.getReader();
+        var target = expected > 0 ? new Uint8Array(expected) : null;
+        var chunks = [];
+        var loaded = 0;
+        function finish() {
+          if (target && loaded === target.length) return target.buffer;
+          var parts = chunks;
+          if (target) {
+            parts = [];
+            if (loaded > 0) parts.push(target.subarray(0, Math.min(loaded, target.length)));
+          }
+          var total = 0;
+          for (var i = 0; i < parts.length; i++) total += parts[i].length;
+          var out = new Uint8Array(total);
+          var off = 0;
+          for (var j = 0; j < parts.length; j++) {
+            out.set(parts[j], off);
+            off += parts[j].length;
+          }
+          return out.buffer;
+        }
+        function pump() {
+          return reader.read().then(function (step) {
+            if (cancelRequested) throw abortError();
+            if (step.done) {
+              if (onProgress) onProgress(loaded, expected);
+              return finish();
+            }
+            var chunk = step.value;
+            if (target && loaded + chunk.length <= target.length) {
+              target.set(chunk, loaded);
+            } else {
+              if (target) {
+                if (loaded > 0) chunks.push(target.subarray(0, Math.min(loaded, target.length)));
+                target = null;
+              }
+              chunks.push(chunk);
+            }
+            loaded += chunk.length;
+            if (onProgress) onProgress(loaded, expected);
+            return pump();
+          });
+        }
+        return pump();
+      });
     }
     function runPool(items, limit, worker) {
       var next = 0;
@@ -533,10 +625,17 @@
             }
             function fetchBundleAndUnpack() {
               phase = 'bundle';
+              progress = { done: 0, total: (typeof manifest.bundleSize === 'number' && manifest.bundleSize > 0) ? manifest.bundleSize : 0 };
+              lastBundleReport = 0;
               render();
-              return fetch(abs(manifest.bundle), fetchOptions()).then(function (res) {
-                if (!res || !res.ok) throw new Error('bundle');
-                return res.arrayBuffer();
+              return fetchBundle(abs(manifest.bundle), progress.total, function (loaded, total) {
+                progress.done = loaded;
+                progress.total = total;
+                var now = Date.now();
+                if ((total > 0 && loaded >= total) || now - lastBundleReport >= 100) {
+                  lastBundleReport = now;
+                  if (state === 'downloading' && phase === 'bundle') render();
+                }
               }).then(function (buffer) {
                 if (cancelRequested) throw abortError();
                 if (!buffer || buffer.byteLength < 4) throw new Error('bundle content');
@@ -550,6 +649,7 @@
                 var headers = { 'Content-Type': 'text/html; charset=utf-8' };
                 if (manifest.csp && typeof manifest.csp === 'string') headers['Content-Security-Policy'] = manifest.csp;
                 var bundled = {};
+                progress = { done: 0, total: entries.length };
                 phase = 'unpack';
                 render();
                 return runPool(entries, 8, function (entry) {
@@ -577,6 +677,7 @@
                 if (cancelRequested) throw abortError();
                 var remaining = manifest.pages.filter(function (path) { return !bundled[path]; });
                 if (!remaining.length) return;
+                progress = { done: manifest.pages.length - remaining.length, total: manifest.pages.length };
                 phase = 'pages';
                 render();
                 return runPool(remaining, 4, fetchPage);

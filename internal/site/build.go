@@ -180,6 +180,7 @@ func (b *Builder) Build(ctx context.Context) (BuildResult, error) {
 	// management variants never change the four visible labels.
 	aiFunctions := defaultAIFunctions()
 	bookVersions := make(map[string]string, len(activeBooks))
+	bookPagePaths := make(map[string][]string, len(activeBooks))
 	for i, bk := range books {
 		chapters, err := b.st.Chapters(ctx, bk.ID)
 		if err != nil {
@@ -194,7 +195,9 @@ func (b *Builder) Build(ctx context.Context) (BuildResult, error) {
 		}
 		intro := render.BookIntroFor(bk.Slug)
 		contentHash := startBookContentHash(bk, intro)
-		sitemapPaths = append(sitemapPaths, fmt.Sprintf("/book/%s/", bk.Slug))
+		bookPath := fmt.Sprintf("/book/%s/", bk.Slug)
+		sitemapPaths = append(sitemapPaths, bookPath)
+		bookPaths := []string{bookPath}
 
 		for _, ch := range chapters {
 			if err := ctx.Err(); err != nil {
@@ -231,8 +234,11 @@ func (b *Builder) Build(ctx context.Context) (BuildResult, error) {
 			if err := writePage(filepath.Join("book", bk.Slug, fmt.Sprintf("%d", ch), "index.html"), "chapter.html", cp); err != nil {
 				return BuildResult{}, err
 			}
-			sitemapPaths = append(sitemapPaths, fmt.Sprintf("/book/%s/%d/", bk.Slug, ch))
+			chapterPath := fmt.Sprintf("/book/%s/%d/", bk.Slug, ch)
+			sitemapPaths = append(sitemapPaths, chapterPath)
+			bookPaths = append(bookPaths, chapterPath)
 		}
+		bookPagePaths[bk.Slug] = bookPaths
 		offlineVersion := bookContentHash(contentHash)
 		bookVersions[bk.Slug] = offlineVersion
 		bp := render.BookPage{
@@ -255,9 +261,25 @@ func (b *Builder) Build(ctx context.Context) (BuildResult, error) {
 		}
 	}
 
-	// Offline full-site package: one compressed bundle for all public pages,
-	// search index, versioned manifest and the two offline utility pages.
-	// Manifest/offline pages stay out of the sitemap.
+	// Offline full-site and per-book bundles: one compressed request per
+	// package, so both full-site and single-book downloads fetch whole pages
+	// in bulk and unpack locally instead of requesting pages one by one.
+	bookBundles := make(map[string]offlineBookBundle, len(bookPagePaths))
+	for _, bk := range books {
+		paths := bookPagePaths[bk.Slug]
+		if len(paths) == 0 {
+			continue
+		}
+		bookBytes, err := buildOfflineBundle(tmpDir, paths)
+		if err != nil {
+			return BuildResult{}, fmt.Errorf("offline book bundle %s: %w", bk.Slug, err)
+		}
+		bookURL := "/assets/offline-book-" + shortContentHash(bookBytes) + ".json"
+		if err := out.write(strings.TrimPrefix(bookURL, "/"), bookBytes, true); err != nil {
+			return BuildResult{}, fmt.Errorf("write offline book bundle %s: %w", bk.Slug, err)
+		}
+		bookBundles[bk.Slug] = offlineBookBundle{URL: bookURL, Size: int64(len(bookBytes))}
+	}
 	bundleBytes, err := buildOfflineBundle(tmpDir, sitemapPaths)
 	if err != nil {
 		return BuildResult{}, fmt.Errorf("offline bundle: %w", err)
@@ -292,7 +314,7 @@ func (b *Builder) Build(ctx context.Context) (BuildResult, error) {
 		"/assets/icon-192.png?v=1",
 		"/assets/icon-512.png?v=1",
 	}
-	manifestBytes, err := buildOfflineManifest(name, searchIndexURL, bundleURL, site.CSP, manifestAssets, manifestPages, bookVersions)
+	manifestBytes, err := buildOfflineManifest(name, searchIndexURL, bundleURL, int64(len(bundleBytes)), site.CSP, manifestAssets, manifestPages, bookVersions, bookBundles)
 	if err != nil {
 		return BuildResult{}, fmt.Errorf("offline manifest: %w", err)
 	}

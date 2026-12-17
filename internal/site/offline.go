@@ -27,14 +27,21 @@ type offlineSearchIndex struct {
 	T2SPhrases map[string]string `json:"t2sP"`
 }
 
+type offlineBookBundle struct {
+	URL  string `json:"url"`
+	Size int64  `json:"size"`
+}
+
 type offlineManifest struct {
-	Release      string            `json:"release"`
-	SearchIndex  string            `json:"searchIndex"`
-	Bundle       string            `json:"bundle"`
-	CSP          string            `json:"csp"`
-	Assets       []string          `json:"assets"`
-	Pages        []string          `json:"pages"`
-	BookVersions map[string]string `json:"bookVersions"`
+	Release      string                       `json:"release"`
+	SearchIndex  string                       `json:"searchIndex"`
+	Bundle       string                       `json:"bundle"`
+	BundleSize   int64                        `json:"bundleSize"`
+	CSP          string                       `json:"csp"`
+	Assets       []string                     `json:"assets"`
+	Pages        []string                     `json:"pages"`
+	BookVersions map[string]string            `json:"bookVersions"`
+	BookBundles  map[string]offlineBookBundle `json:"bookBundles"`
 }
 
 type offlineBundleEntry struct {
@@ -81,15 +88,17 @@ func buildOfflineSearchIndex(books []model.Book, verses []model.SearchVerse) ([]
 	return json.Marshal(payload)
 }
 
-func buildOfflineManifest(release, searchIndexURL, bundleURL, csp string, assets, pages []string, bookVersions map[string]string) ([]byte, error) {
+func buildOfflineManifest(release, searchIndexURL, bundleURL string, bundleSize int64, csp string, assets, pages []string, bookVersions map[string]string, bookBundles map[string]offlineBookBundle) ([]byte, error) {
 	return json.Marshal(offlineManifest{
 		Release:      release,
 		SearchIndex:  searchIndexURL,
 		Bundle:       bundleURL,
+		BundleSize:   bundleSize,
 		CSP:          csp,
 		Assets:       assets,
 		Pages:        pages,
 		BookVersions: bookVersions,
+		BookBundles:  bookBundles,
 	})
 }
 

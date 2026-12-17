@@ -37,6 +37,8 @@
     if (!page || !section) return;
     if (!('caches' in window) || !('serviceWorker' in navigator) || !navigator.serviceWorker.ready) return;
     var statusEl = document.getElementById('offline-status');
+    var progressEl = document.getElementById('offline-progress');
+    var progressBar = document.getElementById('offline-progress-bar');
     var downloadBtn = document.getElementById('offline-download');
     var removeBtn = document.getElementById('offline-remove');
     if (!statusEl || !downloadBtn || !removeBtn) return;
@@ -58,7 +60,8 @@
     if (!chapterURLs.length) return;
     var expectedPages = chapterURLs.length + 1;
     var state = 'idle';
-    var progress = { done: 0, total: chapterURLs.length };
+    var progress = { phase: '', done: 0, total: 0 };
+    var lastBundleReport = 0;
     var downloaded = false;
     var siteIncluded = false;
     var lastError = '';
@@ -99,11 +102,52 @@
       statusEl.textContent = text;
       statusEl.classList.toggle('is-error', !!isError);
     }
+    function setProgress(percent) {
+      if (!progressEl || !progressBar) return;
+      progressEl.hidden = false;
+      if (percent === null || typeof percent !== 'number' || !isFinite(percent)) {
+        progressEl.setAttribute('data-indeterminate', 'true');
+        progressEl.removeAttribute('aria-valuenow');
+        progressBar.style.width = '35%';
+        return;
+      }
+      var pct = Math.max(0, Math.min(100, Math.round(percent)));
+      progressEl.removeAttribute('data-indeterminate');
+      progressEl.setAttribute('aria-valuenow', String(pct));
+      progressBar.style.width = pct + '%';
+    }
+    function hideProgress() {
+      if (!progressEl) return;
+      progressEl.hidden = true;
+      progressEl.removeAttribute('data-indeterminate');
+      progressEl.setAttribute('aria-valuenow', '0');
+      if (progressBar) progressBar.style.width = '0%';
+    }
     function render() {
       section.hidden = false;
       var online = isOnline();
+      if (state !== 'downloading') hideProgress();
       if (state === 'downloading') {
-        setStatus('正在下载 ' + progress.done + ' / ' + progress.total + ' 章…', false);
+        var pct = null;
+        var text = '正在准备下载本卷离线包…';
+        if (progress.phase === 'bundle') {
+          if (progress.total > 0) {
+            pct = progress.done * 100 / progress.total;
+            text = '正在下载本卷离线包 ' + Math.min(100, Math.floor(pct)) + '%…';
+          } else {
+            text = '正在下载本卷离线包…';
+          }
+        } else if (progress.phase === 'unpack') {
+          if (progress.total > 0) pct = progress.done * 100 / progress.total;
+          text = '正在解压本卷离线包 ' + progress.done + ' / ' + progress.total + ' 页…';
+        } else if (progress.phase === 'assets') {
+          text = '正在缓存离线页面资源…';
+        } else if (progress.phase === 'fallback') {
+          if (progress.total > 0) pct = progress.done * 100 / progress.total;
+          text = '正在下载本卷离线包 ' + progress.done + ' / ' + progress.total + ' 章…';
+        }
+        setStatus(text, false);
+        setProgress(pct);
         downloadBtn.hidden = false;
         downloadBtn.textContent = '下载中…';
         downloadBtn.disabled = true;
@@ -291,15 +335,142 @@
         }));
       });
     }
-    function downloadBook() {
-      if (state !== 'idle' || !isOnline()) return;
-      var wasDownloaded = downloaded;
-      state = 'downloading';
-      progress = { done: 0, total: chapterURLs.length };
-      lastError = '';
+    function absURL(path) {
+      try { return new URL(path, location.href).href; } catch (e) { return path; }
+    }
+    function fetchBundle(url, totalSize, onProgress) {
+      return fetch(url, { credentials: 'same-origin', cache: 'no-store' }).then(function (res) {
+        if (!res || !res.ok) throw new Error('bundle');
+        var expected = typeof totalSize === 'number' && totalSize > 0 ? totalSize : 0;
+        if (!res.body || !res.body.getReader) {
+          return res.arrayBuffer().then(function (buffer) {
+            if (onProgress) onProgress(buffer.byteLength, expected);
+            return buffer;
+          });
+        }
+        var reader = res.body.getReader();
+        var target = expected > 0 ? new Uint8Array(expected) : null;
+        var chunks = [];
+        var loaded = 0;
+        function finish() {
+          if (target && loaded === target.length) return target.buffer;
+          var parts = chunks;
+          if (target) {
+            parts = [];
+            if (loaded > 0) parts.push(target.subarray(0, Math.min(loaded, target.length)));
+          }
+          var total = 0;
+          for (var i = 0; i < parts.length; i++) total += parts[i].length;
+          var out = new Uint8Array(total);
+          var off = 0;
+          for (var j = 0; j < parts.length; j++) {
+            out.set(parts[j], off);
+            off += parts[j].length;
+          }
+          return out.buffer;
+        }
+        function pump() {
+          return reader.read().then(function (step) {
+            if (step.done) {
+              if (onProgress) onProgress(loaded, expected);
+              return finish();
+            }
+            var chunk = step.value;
+            if (target && loaded + chunk.length <= target.length) {
+              target.set(chunk, loaded);
+            } else {
+              if (target) {
+                if (loaded > 0) chunks.push(target.subarray(0, Math.min(loaded, target.length)));
+                target = null;
+              }
+              chunks.push(chunk);
+            }
+            loaded += chunk.length;
+            if (onProgress) onProgress(loaded, expected);
+            return pump();
+          });
+        }
+        return pump();
+      });
+    }
+    function fetchBookManifest() {
+      var siteURL = section.getAttribute('data-offline-site-url') || '/offline/';
+      return fetch(absURL(siteURL), { credentials: 'same-origin', cache: 'no-store' }).then(function (res) {
+        if (!res || !res.ok) throw new Error('site page');
+        return res.text();
+      }).then(function (html) {
+        var m = /data-manifest-url="([^"]+)"/.exec(html || '');
+        if (!m) throw new Error('manifest url');
+        return fetch(absURL(m[1].replace(/&amp;/g, '&')), { credentials: 'same-origin', cache: 'no-store' });
+      }).then(function (res) {
+        if (!res || !res.ok) throw new Error('manifest');
+        return res.json();
+      });
+    }
+    function downloadBookBundle(bundle, csp) {
+      progress = {
+        phase: 'bundle',
+        done: 0,
+        total: (typeof bundle.size === 'number' && bundle.size > 0) ? bundle.size : 0
+      };
+      lastBundleReport = 0;
       render();
+      return fetchBundle(absURL(bundle.url), progress.total, function (loaded, total) {
+        progress.done = loaded;
+        progress.total = total;
+        var now = Date.now();
+        if ((total > 0 && loaded >= total) || now - lastBundleReport >= 100) {
+          lastBundleReport = now;
+          if (state === 'downloading') render();
+        }
+      }).then(function (buffer) {
+        if (!buffer || buffer.byteLength < 4) throw new Error('book bundle content');
+        var view = new DataView(buffer);
+        var headerLen = view.getUint32(0, false);
+        if (headerLen <= 0 || 4 + headerLen > buffer.byteLength) throw new Error('book bundle header');
+        var headerText = new TextDecoder('utf-8').decode(new Uint8Array(buffer, 4, headerLen));
+        var entries = JSON.parse(headerText);
+        if (!Array.isArray(entries) || !entries.length) throw new Error('book bundle entries');
+        var bodyStart = 4 + headerLen;
+        var entrySet = {};
+        for (var i = 0; i < entries.length; i++) {
+          var entry = entries[i];
+          if (!entry || typeof entry.p !== 'string' || typeof entry.o !== 'number' ||
+              typeof entry.l !== 'number' || entry.o < 0 || entry.l <= 0 ||
+              bodyStart + entry.o + entry.l > buffer.byteLength) {
+            throw new Error('book bundle entry');
+          }
+          entrySet[entry.p] = true;
+        }
+        var required = [new URL(pageURL).pathname];
+        for (var ci = 0; ci < chapterURLs.length; ci++) required.push(new URL(chapterURLs[ci]).pathname);
+        for (var ri = 0; ri < required.length; ri++) {
+          if (!entrySet[required[ri]]) throw new Error('book bundle incomplete');
+        }
+        var headers = { 'Content-Type': 'text/html; charset=utf-8' };
+        if (csp) headers['Content-Security-Policy'] = csp;
+        progress = { phase: 'unpack', done: 0, total: entries.length };
+        render();
+        return caches.open(OFFLINE_CACHE).then(function (cache) {
+          return runPool(entries, 8, function (entry) {
+            var pageBytes = new Uint8Array(buffer, bodyStart + entry.o, entry.l);
+            var response = new Response(new Blob([pageBytes], { type: 'text/html; charset=utf-8' }), {
+              status: 200,
+              headers: headers
+            });
+            return cache.put(absURL(entry.p), response).then(function () {
+              progress.done += 1;
+              if (progress.done === progress.total || progress.done % 4 === 0) render();
+            });
+          });
+        });
+      });
+    }
+    function downloadBookPagesFallback() {
       var urls = [pageURL].concat(chapterURLs);
-      caches.open(OFFLINE_CACHE).then(function (cache) {
+      progress = { phase: 'fallback', done: 0, total: chapterURLs.length };
+      render();
+      return caches.open(OFFLINE_CACHE).then(function (cache) {
         return runPool(urls, 4, function (url) {
           return fetch(url, { credentials: 'same-origin', cache: 'no-store' }).then(function (res) {
             if (!res || !res.ok) throw new Error('bad status');
@@ -313,7 +484,24 @@
             });
           });
         });
+      });
+    }
+    function downloadBook() {
+      if (state !== 'idle' || !isOnline()) return;
+      var wasDownloaded = downloaded;
+      state = 'downloading';
+      progress = { phase: 'prepare', done: 0, total: 0 };
+      lastError = '';
+      render();
+      fetchBookManifest().catch(function () { return null; }).then(function (manifest) {
+        var bundle = manifest && manifest.bookBundles && manifest.bookBundles[slug];
+        if (bundle && typeof bundle === 'object' && typeof bundle.url === 'string' && bundle.url) {
+          return downloadBookBundle(bundle, (manifest && typeof manifest.csp === 'string') ? manifest.csp : '');
+        }
+        return downloadBookPagesFallback();
       }).then(function () {
+        progress = { phase: 'assets', done: 0, total: 0 };
+        render();
         return cacheShellAndAssets();
       }).then(function () {
         var books = getBooks();
