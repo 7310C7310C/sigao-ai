@@ -341,8 +341,11 @@ func TestBuilderBuildAndRepublish(t *testing.T) {
 	if strings.Contains(bookHTML, "offline-site-link") || !strings.Contains(bookHTML, `<a class="btn btn-ghost btn-sm" href="/offline/">离线管理</a>`) {
 		t.Error("book offline card should put 离线管理 first in the action row without the old text link")
 	}
-	if strings.Index(bookHTML, `href="/offline/">离线管理</a>`) > strings.Index(bookHTML, `id="offline-download"`) {
-		t.Error("离线管理 link should appear before download button in the action row")
+	downloadPos := strings.Index(bookHTML, `id="offline-download"`)
+	removePos := strings.Index(bookHTML, `id="offline-remove"`)
+	managePos := strings.LastIndex(bookHTML, `href="/offline/">离线管理</a>`)
+	if downloadPos < 0 || removePos <= downloadPos || managePos <= removePos {
+		t.Error("离线管理 link should appear after download and remove buttons (rightmost) in the action row")
 	}
 	firstOfflineVersion := versionMatch[1]
 	if strings.Contains(homeHTML, "{{") {
