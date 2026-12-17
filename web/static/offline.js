@@ -68,6 +68,8 @@
       return navigator.onLine !== false;
     }
     function currentVersion() {
+      var contentVersion = page.getAttribute('data-offline-version') || '';
+      if (contentVersion) return contentVersion;
       var meta = document.querySelector('meta[name="sw-version"]');
       return meta ? meta.getAttribute('content') || '' : '';
     }
@@ -117,7 +119,7 @@
       if (downloaded) {
         var meta = getBooks()[slug];
         var version = currentVersion();
-        var mismatch = !!(version && meta && typeof meta === 'object' && meta.version && meta.version !== version);
+        var mismatch = !!(version && meta && typeof meta === 'object' && meta.versionScheme === 'book-content-v1' && meta.version && meta.version !== version);
         var text = '已离线 · ' + chapterURLs.length + ' 章';
         if (mismatch) text += ' · 有新版本可更新';
         if (lastError) text = lastError + ' ' + text;
@@ -188,6 +190,25 @@
         siteIncluded = result[1];
         var books = getBooks();
         if (count >= expectedPages) {
+          var meta = books[slug];
+          if (!meta || typeof meta !== 'object') {
+            books[slug] = {
+              name: bookName,
+              chapters: chapterURLs.length,
+              version: currentVersion(),
+              versionScheme: 'book-content-v1',
+              updatedAt: 0
+            };
+            writeJSON(OFFLINE_BOOKS_KEY, books);
+          } else if (meta.versionScheme !== 'book-content-v1') {
+            // Legacy metadata stored the global asset version. Upgrade it to
+            // the book-content fingerprint silently once so UI-only releases
+            // never produce a false "new version" notice.
+            meta.version = currentVersion();
+            meta.versionScheme = 'book-content-v1';
+            books[slug] = meta;
+            writeJSON(OFFLINE_BOOKS_KEY, books);
+          }
           downloaded = true;
           render();
           return;
@@ -300,6 +321,7 @@
           name: bookName,
           chapters: chapterURLs.length,
           version: currentVersion(),
+          versionScheme: 'book-content-v1',
           updatedAt: Date.now()
         };
         writeJSON(OFFLINE_BOOKS_KEY, books);

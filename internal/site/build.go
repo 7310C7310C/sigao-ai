@@ -191,23 +191,8 @@ func (b *Builder) Build(ctx context.Context) (BuildResult, error) {
 				URL:    fmt.Sprintf("/book/%s/%d/", bk.Slug, ch),
 			})
 		}
-		bp := render.BookPage{
-			Site:      site,
-			Title:     fmt.Sprintf("%s · 思高小助手", bk.Name),
-			Canonical: fmt.Sprintf("%s/book/%s/", site.URL, bk.Slug),
-			Book:      &books[i],
-			Intro:     render.BookIntroFor(bk.Slug),
-			Chapters:  links,
-		}
-		if p := prevActiveBook(activeBooks, bk.ID); p != nil {
-			bp.PrevBook = p
-		}
-		if n := nextActiveBook(activeBooks, bk.ID); n != nil {
-			bp.NextBook = n
-		}
-		if err := writePage(filepath.Join("book", bk.Slug, "index.html"), "book.html", bp); err != nil {
-			return BuildResult{}, err
-		}
+		intro := render.BookIntroFor(bk.Slug)
+		contentHash := startBookContentHash(bk, intro)
 		sitemapPaths = append(sitemapPaths, fmt.Sprintf("/book/%s/", bk.Slug))
 
 		for _, ch := range chapters {
@@ -218,6 +203,7 @@ func (b *Builder) Build(ctx context.Context) (BuildResult, error) {
 			if err != nil {
 				return BuildResult{}, fmt.Errorf("verses %s %d: %w", bk.Slug, ch, err)
 			}
+			hashBookChapter(contentHash, ch, verses)
 			prev, next, err := b.st.Navigation(ctx, bk.ID, ch)
 			if err != nil {
 				return BuildResult{}, fmt.Errorf("nav %s %d: %w", bk.Slug, ch, err)
@@ -245,6 +231,24 @@ func (b *Builder) Build(ctx context.Context) (BuildResult, error) {
 				return BuildResult{}, err
 			}
 			sitemapPaths = append(sitemapPaths, fmt.Sprintf("/book/%s/%d/", bk.Slug, ch))
+		}
+		bp := render.BookPage{
+			Site:           site,
+			Title:          fmt.Sprintf("%s · 思高小助手", bk.Name),
+			Canonical:      fmt.Sprintf("%s/book/%s/", site.URL, bk.Slug),
+			Book:           &books[i],
+			Intro:          intro,
+			Chapters:       links,
+			OfflineVersion: bookContentHash(contentHash),
+		}
+		if p := prevActiveBook(activeBooks, bk.ID); p != nil {
+			bp.PrevBook = p
+		}
+		if n := nextActiveBook(activeBooks, bk.ID); n != nil {
+			bp.NextBook = n
+		}
+		if err := writePage(filepath.Join("book", bk.Slug, "index.html"), "book.html", bp); err != nil {
+			return BuildResult{}, err
 		}
 	}
 

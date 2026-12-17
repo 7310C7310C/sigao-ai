@@ -2,10 +2,15 @@ package site
 
 import (
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"hash"
+	"io"
+	"strconv"
 
 	"github.com/7310C7310C/sigao-ai/internal/model"
+	"github.com/7310C7310C/sigao-ai/internal/render"
 	"github.com/7310C7310C/sigao-ai/internal/t2s"
 )
 
@@ -69,4 +74,49 @@ func buildOfflineManifest(release, searchIndexURL string, assets, pages []string
 		Assets:      assets,
 		Pages:       pages,
 	})
+}
+
+func hashBookField(h hash.Hash, s string) {
+	var buf [8]byte
+	binary.BigEndian.PutUint64(buf[:], uint64(len(s)))
+	h.Write(buf[:])
+	_, _ = io.WriteString(h, s)
+}
+
+// startBookContentHash fingerprints the offline-relevant content of one book:
+// book metadata, curated intro and every verse/note. Shared UI asset versions
+// are intentionally excluded so look-and-feel releases do not mark downloaded
+// books as having a new content version.
+func startBookContentHash(bk model.Book, intro *render.BookIntro) hash.Hash {
+	h := sha256.New()
+	hashBookField(h, "sigao-book-content-v1")
+	hashBookField(h, bk.Slug)
+	hashBookField(h, bk.Name)
+	hashBookField(h, bk.Testament)
+	hashBookField(h, bk.Category)
+	hashBookField(h, strconv.Itoa(bk.ChapterCount))
+	if intro != nil {
+		hashBookField(h, intro.Background)
+		hashBookField(h, intro.Theme)
+		hashBookField(h, intro.Structure)
+	} else {
+		hashBookField(h, "")
+		hashBookField(h, "")
+		hashBookField(h, "")
+	}
+	return h
+}
+
+func hashBookChapter(h hash.Hash, chapter int, verses []model.Verse) {
+	hashBookField(h, strconv.Itoa(chapter))
+	for _, v := range verses {
+		hashBookField(h, strconv.Itoa(v.LineIndex))
+		hashBookField(h, v.Type)
+		hashBookField(h, v.VerseRef)
+		hashBookField(h, v.Text)
+	}
+}
+
+func bookContentHash(h hash.Hash) string {
+	return hex.EncodeToString(h.Sum(nil))[:12]
 }

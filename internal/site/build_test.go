@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"syscall"
 	"testing"
@@ -332,6 +333,18 @@ func TestBuilderBuildAndRepublish(t *testing.T) {
 	if !strings.Contains(bookHTML, "本卷导读") || !strings.Contains(bookHTML, "创造、原罪、应许与盟约") {
 		t.Error("book page missing curated intro")
 	}
+	offlineVersionRe := regexp.MustCompile(`data-offline-version="([0-9a-f]{12})"`)
+	versionMatch := offlineVersionRe.FindStringSubmatch(bookHTML)
+	if len(versionMatch) != 2 {
+		t.Fatal("book page missing content-based offline version")
+	}
+	if strings.Contains(bookHTML, "offline-site-link") || !strings.Contains(bookHTML, `<a class="btn btn-ghost btn-sm" href="/offline/">离线管理</a>`) {
+		t.Error("book offline card should put 离线管理 first in the action row without the old text link")
+	}
+	if strings.Index(bookHTML, `href="/offline/">离线管理</a>`) > strings.Index(bookHTML, `id="offline-download"`) {
+		t.Error("离线管理 link should appear before download button in the action row")
+	}
+	firstOfflineVersion := versionMatch[1]
 	if strings.Contains(homeHTML, "{{") {
 		t.Error("home HTML contains unrendered template action {{")
 	}
@@ -348,6 +361,11 @@ func TestBuilderBuildAndRepublish(t *testing.T) {
 		t.Fatalf("second Build reused release name %q", res2.Release)
 	}
 	assertCurrentPointsToRelease(t, staticRoot, res2.Release)
+	secondBookHTML := readBuildTestFile(t, filepath.Join(res2.Dir, "book", "genesis", "index.html"))
+	secondMatch := offlineVersionRe.FindStringSubmatch(secondBookHTML)
+	if len(secondMatch) != 2 || secondMatch[1] != firstOfflineVersion {
+		t.Errorf("book offline content version changed across identical builds: first=%q second=%v", firstOfflineVersion, secondMatch)
+	}
 
 	if info, err := os.Stat(firstReleaseDir); err != nil || !info.IsDir() {
 		t.Fatalf("previous release dir %s not preserved: err=%v", firstReleaseDir, err)

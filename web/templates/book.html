@@ -9,7 +9,7 @@
 {{template "site_header" .}}
 <main id="main" class="book-main">
   <div class="container">
-    <article class="book-page" data-book-slug="{{.Book.Slug}}" data-book-name="{{.Book.Name}}">
+    <article class="book-page" data-book-slug="{{.Book.Slug}}" data-book-name="{{.Book.Name}}" data-offline-version="{{.OfflineVersion}}">
       <nav class="breadcrumb" aria-label="面包屑">
         <a href="/">首页</a>
         <span class="crumb-sep" aria-hidden="true">/</span>
@@ -48,9 +48,9 @@
         <div class="offline-book-copy">
           <h2 id="offline-title" class="offline-title">离线阅读</h2>
           <p id="offline-status" class="offline-status" role="status" aria-live="polite">下载本卷后，无网络也可阅读。</p>
-          <p class="offline-site-link"><a href="/offline/">全站离线包与本地搜索</a></p>
         </div>
         <div class="offline-actions">
+          <a class="btn btn-ghost btn-sm" href="/offline/">离线管理</a>
           <button type="button" id="offline-download" class="btn btn-ghost btn-sm">离线下载本卷</button>
           <button type="button" id="offline-remove" class="btn btn-ghost btn-sm" hidden>删除离线</button>
         </div>

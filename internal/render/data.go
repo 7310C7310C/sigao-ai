@@ -64,14 +64,15 @@ type ChapterLink struct {
 
 // BookPage is the data for templates/book.html.
 type BookPage struct {
-	Site      Site
-	Title     string
-	Canonical string
-	Book      *model.Book
-	Intro     *BookIntro
-	Chapters  []ChapterLink
-	PrevBook  *model.Book
-	NextBook  *model.Book
+	Site           Site
+	Title          string
+	Canonical      string
+	Book           *model.Book
+	Intro          *BookIntro
+	Chapters       []ChapterLink
+	PrevBook       *model.Book
+	NextBook       *model.Book
+	OfflineVersion string
 }
 
 // ChapterPage is the data for templates/chapter.html.
