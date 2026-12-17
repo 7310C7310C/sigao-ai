@@ -364,12 +364,6 @@
     title.textContent = opts.title;
     a.appendChild(kicker);
     a.appendChild(title);
-    if (opts.meta) {
-      var meta = document.createElement('p');
-      meta.className = 'reading-meta';
-      meta.textContent = opts.meta;
-      a.appendChild(meta);
-    }
     card.appendChild(a);
     card.hidden = false;
   }
@@ -581,6 +575,11 @@
     var chapter = toPositiveInt(root.getAttribute('data-chapter'));
     if (!bookName || !chapter) return;
     var path = location.pathname;
+    var marks = getBookmarks();
+    var markedMap = Object.create(null);
+    for (var mi = 0; mi < marks.length; mi++) {
+      markedMap[bookmarkKey(marks[mi].path, marks[mi].line)] = true;
+    }
     var verses = toArray(document.querySelectorAll('.verse:not(.note)[data-line]'));
     verses.forEach(function (v) {
       var vt = v.querySelector('.vt');
@@ -588,6 +587,7 @@
       if (!vt || !vn) return;
       var line = toNonNegativeInt(v.getAttribute('data-line'));
       if (line < 0) return;
+      var key = bookmarkKey(path, line);
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'verse-bookmark';
@@ -595,7 +595,7 @@
       btn.setAttribute('title', '收藏本节');
       btn.textContent = '☆';
       function sync() {
-        var marked = isBookmarked(path, line);
+        var marked = !!markedMap[key];
         btn.classList.toggle('is-bookmarked', marked);
         btn.textContent = marked ? '★' : '☆';
         btn.setAttribute('aria-pressed', marked ? 'true' : 'false');
@@ -606,7 +606,7 @@
       v.classList.add('has-bookmark');
       btn.addEventListener('click', function (e) {
         e.stopPropagation();
-        toggleBookmark({
+        var added = toggleBookmark({
           bookSlug: bookSlug,
           bookName: bookName,
           chapter: chapter,
@@ -616,6 +616,8 @@
           path: path,
           ts: Date.now()
         });
+        if (added) markedMap[key] = true;
+        else delete markedMap[key];
         sync();
       });
       v.appendChild(btn);
@@ -845,7 +847,11 @@
       document.head.appendChild(link);
     }
     function schedule() {
-      if (navigator.connection && navigator.connection.saveData) return;
+      var conn = navigator.connection;
+      if (conn && (conn.saveData || /(^|-)2g$/.test(conn.effectiveType || ''))) return;
+      try {
+        if (window.matchMedia && window.matchMedia('(prefers-reduced-data: reduce)').matches) return;
+      } catch (e) {}
       if (window.requestIdleCallback) {
         window.requestIdleCallback(prefetch, { timeout: 1200 });
       } else {
