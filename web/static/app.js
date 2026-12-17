@@ -593,6 +593,19 @@
     function syncVerse(meta) {
       meta.verse.classList.toggle('is-bookmarked', !!markedMap[meta.key]);
     }
+    function isOnVerseText(vt, x, y) {
+      if (typeof x !== 'number' || typeof y !== 'number' || !isFinite(x) || !isFinite(y)) return false;
+      try {
+        var range = document.createRange();
+        range.selectNodeContents(vt);
+        var rects = range.getClientRects();
+        for (var i = 0; i < rects.length; i++) {
+          var r = rects[i];
+          if (x >= r.left - 2 && x <= r.right + 2 && y >= r.top - 2 && y <= r.bottom + 2) return true;
+        }
+      } catch (e) {}
+      return false;
+    }
     function openPopover(meta, anchorX, anchorY, pointerType) {
       active = meta;
       var marked = !!markedMap[meta.key];
@@ -696,8 +709,10 @@
       syncVerse(meta);
       v.addEventListener('pointerdown', function (e) {
         lastPointerType = e.pointerType || 'mouse';
-        lastPointerPoint = { x: e.clientX, y: e.clientY };
+        lastPointerPoint = null;
         suppressNextClick = false;
+        if (!isOnVerseText(vt, e.clientX, e.clientY)) return;
+        lastPointerPoint = { x: e.clientX, y: e.clientY };
         if (lastPointerType === 'mouse') return;
         if (e.button && e.button !== 0) return;
         cancelPress();
@@ -731,7 +746,7 @@
         if (e.pointerType && e.pointerType !== 'mouse') cancelPress();
       });
       v.addEventListener('contextmenu', function (e) {
-        if (lastPointerType && lastPointerType !== 'mouse') e.preventDefault();
+        if (lastPointerType && lastPointerType !== 'mouse' && lastPointerPoint && isOnVerseText(vt, lastPointerPoint.x, lastPointerPoint.y)) e.preventDefault();
       });
       v.addEventListener('click', function (e) {
         var pointerType = lastPointerType || 'mouse';
@@ -741,6 +756,7 @@
         lastPointerPoint = null;
         suppressNextClick = false;
         if (suppressed) return;
+        if (!e.target || !e.target.closest || e.target.closest('.vt') !== vt) return;
         if (hasTextSelection()) return;
         var ax;
         var ay;
@@ -751,9 +767,11 @@
             var vr = vt.getBoundingClientRect();
             ax = vr.left + vr.width / 2;
             ay = vr.top + Math.min(vr.height / 2, 24);
+          } else if (!isOnVerseText(vt, ax, ay)) {
+            return;
           }
         } else {
-          if (!point) return;
+          if (!point || !isOnVerseText(vt, point.x, point.y)) return;
           ax = point.x;
           ay = point.y;
         }
