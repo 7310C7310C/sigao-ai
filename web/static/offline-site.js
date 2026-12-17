@@ -205,8 +205,8 @@
         if (mismatch) text += ' · 有新版本可更新';
         if (lastError) text = lastError + ' ' + text;
         setStatus(text, !!(lastError && lastIsError));
-        downloadBtn.hidden = false;
-        downloadBtn.textContent = mismatch ? '更新全站离线' : '重新下载';
+        downloadBtn.hidden = !mismatch;
+        downloadBtn.textContent = '更新全站离线';
         downloadBtn.disabled = !online;
         removeBtn.hidden = false;
         removeBtn.disabled = false;
@@ -269,7 +269,7 @@
           siteMeta = null;
           return clearBrokenPackage().then(function () {
             if (seq === refreshSeq && state === 'idle') {
-              lastError = '离线包不完整，已清除残留，请重新下载。';
+              lastError = '离线包不完整，已清除残留，请下载全站离线包。';
               lastIsError = true;
               render();
             }

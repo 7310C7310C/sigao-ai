@@ -124,8 +124,8 @@
         if (mismatch) text += ' · 有新版本可更新';
         if (lastError) text = lastError + ' ' + text;
         setStatus(text, !!lastError);
-        downloadBtn.hidden = false;
-        downloadBtn.textContent = mismatch ? '更新离线' : '重新下载';
+        downloadBtn.hidden = !mismatch;
+        downloadBtn.textContent = '更新离线';
         downloadBtn.disabled = !online;
         removeBtn.hidden = false;
         removeBtn.disabled = false;
