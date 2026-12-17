@@ -622,6 +622,14 @@
       popover.hidden = true;
       active = null;
     }
+    function hasTextSelection() {
+      try {
+        var sel = window.getSelection();
+        return !!(sel && !sel.isCollapsed && String(sel).trim() !== '');
+      } catch (e) {
+        return false;
+      }
+    }
     actionBtn.addEventListener('click', function (e) {
       e.stopPropagation();
       if (!active) return;
@@ -717,6 +725,7 @@
           return;
         }
         if (Date.now() < suppressClickUntil) return;
+        if (hasTextSelection()) return;
         openPopover(meta);
       });
     });
