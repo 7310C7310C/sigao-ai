@@ -118,7 +118,7 @@ func TestCSSSubsetPerTemplate(t *testing.T) {
 			data: render.ChapterPage{Site: site, Title: "章", Canonical: site.URL + "/book/matthew/1/", Book: book, Chapter: 1,
 				Verses:      []model.Verse{{ID: 1, LineIndex: 1, VerseRef: "1", Type: "verse", Text: "亚巴郎之子"}, {ID: 2, LineIndex: 2, Type: "note", Text: "注释"}},
 				AIFunctions: []render.AIFunction{{Key: "summary", Name: "经文总结"}}},
-			want:    []string{".verse .vt", ".verse.is-bookmarked .vt", ".verse-mark-popover", ".verse-mark-popover.is-below", ".verse-mark-action", ".chapter-nav-bottom", ".ai-actions", ".ai-btn", ".back-to-top"},
+			want:    []string{".verse .vt", ".verse.is-bookmarked .vt", ".verse-mark-popover", ".verse-mark-popover::after", "var(--arrow-x,50%)", ".verse-mark-popover.is-below", ".verse-mark-action", ".chapter-nav-bottom", ".ai-actions", ".ai-btn", ".back-to-top"},
 			notWant: []string{".testament-title", ".search-form", ".recent-page", ".ai-panel{", ".ai-content .ai-refs", "@keyframes dotpulse", ".is-target", ".verse:target", ".verse-bookmark", ".verse-mark-toggle", ".verse-mark-toast"},
 		},
 		"search.html": {

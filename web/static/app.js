@@ -593,7 +593,7 @@
     function syncVerse(meta) {
       meta.verse.classList.toggle('is-bookmarked', !!markedMap[meta.key]);
     }
-    function openPopover(meta) {
+    function openPopover(meta, anchorX, anchorY, pointerType) {
       active = meta;
       var marked = !!markedMap[meta.key];
       actionBtn.textContent = marked ? '取消收藏' : '收藏';
@@ -601,19 +601,24 @@
       popover.hidden = false;
       popover.classList.remove('is-below');
       var rect = meta.vt.getBoundingClientRect();
+      var ax = typeof anchorX === 'number' && isFinite(anchorX) ? anchorX : rect.left + rect.width / 2;
+      var ay = typeof anchorY === 'number' && isFinite(anchorY) ? anchorY : rect.top + Math.min(rect.height / 2, 24);
       var pw = popover.offsetWidth;
       var ph = popover.offsetHeight;
       var half = pw / 2;
-      var x = rect.left + rect.width / 2;
-      x = Math.max(8 + half, Math.min(window.innerWidth - 8 - half, x));
-      var top = rect.top - ph - 10;
+      var x = Math.max(8 + half, Math.min(window.innerWidth - 8 - half, ax));
+      var gap = pointerType === 'mouse' ? 12 : 22;
+      var top = ay - ph - gap;
       var below = false;
       if (top < 8) {
-        top = rect.bottom + 10;
+        top = ay + gap;
         below = true;
       }
+      if (top + ph > window.innerHeight - 8) top = Math.max(8, window.innerHeight - ph - 8);
       popover.style.left = Math.round(x) + 'px';
       popover.style.top = Math.round(top) + 'px';
+      var arrowX = Math.max(14, Math.min(pw - 14, ax - (x - half)));
+      popover.style.setProperty('--arrow-x', Math.round(arrowX) + 'px');
       popover.classList.toggle('is-below', below);
       try { actionBtn.focus({ preventScroll: true }); } catch (e) { try { actionBtn.focus(); } catch (e2) {} }
     }
@@ -661,9 +666,10 @@
     });
 
     var lastPointerType = '';
+    var lastPointerPoint = null;
     var pressTimer = null;
     var pressStart = null;
-    var suppressClickUntil = 0;
+    var suppressNextClick = false;
     function cancelPress() {
       if (pressTimer) {
         clearTimeout(pressTimer);
@@ -690,26 +696,34 @@
       syncVerse(meta);
       v.addEventListener('pointerdown', function (e) {
         lastPointerType = e.pointerType || 'mouse';
+        lastPointerPoint = { x: e.clientX, y: e.clientY };
+        suppressNextClick = false;
         if (lastPointerType === 'mouse') return;
         if (e.button && e.button !== 0) return;
         cancelPress();
-        pressStart = { x: e.clientX, y: e.clientY, meta: meta };
+        pressStart = { x: e.clientX, y: e.clientY, pointerType: lastPointerType, meta: meta };
         pressTimer = setTimeout(function () {
           pressTimer = null;
           if (!pressStart) return;
           var target = pressStart.meta;
+          var sx = pressStart.x;
+          var sy = pressStart.y;
+          var pt = pressStart.pointerType;
           pressStart = null;
-          suppressClickUntil = Date.now() + 700;
+          suppressNextClick = true;
           try {
             var sel = window.getSelection();
             if (sel) sel.removeAllRanges();
           } catch (err) {}
-          openPopover(target);
+          openPopover(target, sx, sy, pt);
         }, 450);
       });
       v.addEventListener('pointermove', function (e) {
         if (!pressStart || !pressTimer) return;
-        if (Math.abs(e.clientX - pressStart.x) > 10 || Math.abs(e.clientY - pressStart.y) > 10) cancelPress();
+        if (Math.abs(e.clientX - pressStart.x) > 10 || Math.abs(e.clientY - pressStart.y) > 10) {
+          cancelPress();
+          lastPointerPoint = null;
+        }
       });
       v.addEventListener('pointerup', cancelPress);
       v.addEventListener('pointercancel', cancelPress);
@@ -719,14 +733,31 @@
       v.addEventListener('contextmenu', function (e) {
         if (lastPointerType && lastPointerType !== 'mouse') e.preventDefault();
       });
-      v.addEventListener('click', function () {
-        if (lastPointerType && lastPointerType !== 'mouse') {
-          lastPointerType = '';
-          return;
-        }
-        if (Date.now() < suppressClickUntil) return;
+      v.addEventListener('click', function (e) {
+        var pointerType = lastPointerType || 'mouse';
+        var point = lastPointerPoint;
+        var suppressed = suppressNextClick;
+        lastPointerType = '';
+        lastPointerPoint = null;
+        suppressNextClick = false;
+        if (suppressed) return;
         if (hasTextSelection()) return;
-        openPopover(meta);
+        var ax;
+        var ay;
+        if (pointerType === 'mouse') {
+          ax = e.clientX;
+          ay = e.clientY;
+          if (!ax && !ay) {
+            var vr = vt.getBoundingClientRect();
+            ax = vr.left + vr.width / 2;
+            ay = vr.top + Math.min(vr.height / 2, 24);
+          }
+        } else {
+          if (!point) return;
+          ax = point.x;
+          ay = point.y;
+        }
+        openPopover(meta, ax, ay, pointerType);
       });
     });
   }
