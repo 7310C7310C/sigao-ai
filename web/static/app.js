@@ -580,20 +580,88 @@
     for (var mi = 0; mi < marks.length; mi++) {
       markedMap[bookmarkKey(marks[mi].path, marks[mi].line)] = true;
     }
-    var toastEl = document.createElement('span');
-    toastEl.id = 'verse-mark-toast';
-    toastEl.className = 'verse-mark-toast';
-    toastEl.setAttribute('role', 'status');
-    toastEl.setAttribute('aria-live', 'polite');
-    document.body.appendChild(toastEl);
-    var toastTimer = null;
-    function showToast(text) {
-      toastEl.textContent = text;
-      toastEl.classList.add('is-visible');
-      if (toastTimer) clearTimeout(toastTimer);
-      toastTimer = setTimeout(function () {
-        toastEl.classList.remove('is-visible');
-      }, 1600);
+    var popover = document.createElement('div');
+    popover.className = 'verse-mark-popover';
+    popover.hidden = true;
+    var actionBtn = document.createElement('button');
+    actionBtn.type = 'button';
+    actionBtn.className = 'verse-mark-action';
+    actionBtn.textContent = '收藏';
+    popover.appendChild(actionBtn);
+    document.body.appendChild(popover);
+    var active = null;
+    function syncVerse(meta) {
+      meta.verse.classList.toggle('is-bookmarked', !!markedMap[meta.key]);
+    }
+    function openPopover(meta) {
+      active = meta;
+      var marked = !!markedMap[meta.key];
+      actionBtn.textContent = marked ? '取消收藏' : '收藏';
+      actionBtn.setAttribute('aria-label', marked ? '取消收藏本节' : '收藏本节');
+      popover.hidden = false;
+      popover.classList.remove('is-below');
+      var rect = meta.vt.getBoundingClientRect();
+      var pw = popover.offsetWidth;
+      var ph = popover.offsetHeight;
+      var half = pw / 2;
+      var x = rect.left + rect.width / 2;
+      x = Math.max(8 + half, Math.min(window.innerWidth - 8 - half, x));
+      var top = rect.top - ph - 10;
+      var below = false;
+      if (top < 8) {
+        top = rect.bottom + 10;
+        below = true;
+      }
+      popover.style.left = Math.round(x) + 'px';
+      popover.style.top = Math.round(top) + 'px';
+      popover.classList.toggle('is-below', below);
+      try { actionBtn.focus({ preventScroll: true }); } catch (e) { try { actionBtn.focus(); } catch (e2) {} }
+    }
+    function closePopover() {
+      if (popover.hidden) return;
+      popover.hidden = true;
+      active = null;
+    }
+    actionBtn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      if (!active) return;
+      var meta = active;
+      var added = toggleBookmark({
+        bookSlug: bookSlug,
+        bookName: bookName,
+        chapter: chapter,
+        verseRef: meta.verseRef,
+        line: meta.line,
+        text: meta.text,
+        path: path,
+        ts: Date.now()
+      });
+      if (added) markedMap[meta.key] = true;
+      else delete markedMap[meta.key];
+      syncVerse(meta);
+      closePopover();
+    });
+    document.addEventListener('pointerdown', function (e) {
+      if (popover.hidden) return;
+      if (popover.contains(e.target)) return;
+      closePopover();
+    });
+    window.addEventListener('scroll', closePopover, { passive: true });
+    window.addEventListener('resize', closePopover);
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') closePopover();
+    });
+
+    var lastPointerType = '';
+    var pressTimer = null;
+    var pressStart = null;
+    var suppressClickUntil = 0;
+    function cancelPress() {
+      if (pressTimer) {
+        clearTimeout(pressTimer);
+        pressTimer = null;
+      }
+      pressStart = null;
     }
     var verses = toArray(document.querySelectorAll('.verse:not(.note)[data-line]'));
     verses.forEach(function (v) {
@@ -603,35 +671,53 @@
       var line = toNonNegativeInt(v.getAttribute('data-line'));
       if (line < 0) return;
       var verseRef = vn.textContent.trim();
-      var key = bookmarkKey(path, line);
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'vn verse-mark-toggle';
-      btn.textContent = verseRef;
-      v.replaceChild(btn, vn);
-      function sync() {
-        var marked = !!markedMap[key];
-        btn.setAttribute('aria-pressed', marked ? 'true' : 'false');
-        btn.setAttribute('aria-label', (marked ? '取消收藏第 ' : '收藏第 ') + verseRef + ' 节');
-        btn.setAttribute('title', marked ? '取消收藏本节' : '收藏本节');
-      }
-      sync();
-      btn.addEventListener('click', function (e) {
-        e.stopPropagation();
-        var added = toggleBookmark({
-          bookSlug: bookSlug,
-          bookName: bookName,
-          chapter: chapter,
-          verseRef: verseRef,
-          line: line,
-          text: vt.textContent.trim(),
-          path: path,
-          ts: Date.now()
-        });
-        if (added) markedMap[key] = true;
-        else delete markedMap[key];
-        sync();
-        showToast((added ? '已收藏第 ' : '已取消收藏第 ') + verseRef + ' 节');
+      var meta = {
+        verse: v,
+        vt: vt,
+        key: bookmarkKey(path, line),
+        verseRef: verseRef,
+        line: line,
+        text: vt.textContent.trim()
+      };
+      syncVerse(meta);
+      v.addEventListener('pointerdown', function (e) {
+        lastPointerType = e.pointerType || 'mouse';
+        if (lastPointerType === 'mouse') return;
+        if (e.button && e.button !== 0) return;
+        cancelPress();
+        pressStart = { x: e.clientX, y: e.clientY, meta: meta };
+        pressTimer = setTimeout(function () {
+          pressTimer = null;
+          if (!pressStart) return;
+          var target = pressStart.meta;
+          pressStart = null;
+          suppressClickUntil = Date.now() + 700;
+          try {
+            var sel = window.getSelection();
+            if (sel) sel.removeAllRanges();
+          } catch (err) {}
+          openPopover(target);
+        }, 450);
+      });
+      v.addEventListener('pointermove', function (e) {
+        if (!pressStart || !pressTimer) return;
+        if (Math.abs(e.clientX - pressStart.x) > 10 || Math.abs(e.clientY - pressStart.y) > 10) cancelPress();
+      });
+      v.addEventListener('pointerup', cancelPress);
+      v.addEventListener('pointercancel', cancelPress);
+      v.addEventListener('pointerleave', function (e) {
+        if (e.pointerType && e.pointerType !== 'mouse') cancelPress();
+      });
+      v.addEventListener('contextmenu', function (e) {
+        if (lastPointerType && lastPointerType !== 'mouse') e.preventDefault();
+      });
+      v.addEventListener('click', function () {
+        if (lastPointerType && lastPointerType !== 'mouse') {
+          lastPointerType = '';
+          return;
+        }
+        if (Date.now() < suppressClickUntil) return;
+        openPopover(meta);
       });
     });
   }
@@ -700,7 +786,7 @@
       if (!items.length) {
         var p = document.createElement('p');
         p.className = 'muted recent-empty';
-        p.textContent = '暂无收藏，在经文章节点按左侧节号即可收藏。';
+        p.textContent = '暂无收藏，长按或点击经文即可收藏。';
         list.appendChild(p);
         if (clearBtn) clearBtn.hidden = true;
         return;
