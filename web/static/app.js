@@ -780,6 +780,8 @@
     if (!scriptURL || !buttons.length) return;
     var state = 'idle';
     var pendingBtn = null;
+    var actions = document.querySelector('.ai-actions');
+    var offlineNote = null;
 
     function ready() {
       return !!(window.SigaoAI && typeof window.SigaoAI.open === 'function');
@@ -787,6 +789,26 @@
     function activate(btn) {
       if (!ready()) return;
       window.SigaoAI.open(btn);
+    }
+    function showOfflineNote() {
+      if (!actions) return;
+      if (!offlineNote) {
+        offlineNote = document.createElement('p');
+        offlineNote.id = 'ai-offline-note';
+        offlineNote.className = 'tool-status';
+        offlineNote.setAttribute('role', 'status');
+        offlineNote.setAttribute('aria-live', 'polite');
+        offlineNote.textContent = '当前离线，AI 读经辅助需要联网后使用。';
+        actions.appendChild(offlineNote);
+      }
+      offlineNote.hidden = false;
+    }
+    function hideOfflineNote() {
+      if (offlineNote) offlineNote.hidden = true;
+    }
+    function loadIfOnline() {
+      if (navigator.onLine === false) return;
+      load();
     }
     function load() {
       if (state === 'loading' || state === 'ready') return;
@@ -797,6 +819,7 @@
       s.onload = function () {
         if (ready()) {
           state = 'ready';
+          hideOfflineNote();
           if (pendingBtn) {
             var btn = pendingBtn;
             pendingBtn = null;
@@ -805,27 +828,34 @@
         } else {
           state = 'failed';
           pendingBtn = null;
+          showOfflineNote();
         }
       };
       s.onerror = function () {
         state = 'failed';
         pendingBtn = null;
+        showOfflineNote();
       };
       document.head.appendChild(s);
     }
+    window.addEventListener('online', hideOfflineNote);
     buttons.forEach(function (btn) {
       btn.addEventListener('click', function () {
         if (ready()) {
           activate(btn);
           return;
         }
+        if (navigator.onLine === false) {
+          showOfflineNote();
+          return;
+        }
         if (state === 'failed') state = 'idle';
         pendingBtn = btn;
         load();
       });
-      btn.addEventListener('mouseenter', load, { once: true });
-      btn.addEventListener('focus', load, { once: true });
-      btn.addEventListener('touchstart', load, { passive: true, once: true });
+      btn.addEventListener('mouseenter', loadIfOnline, { once: true });
+      btn.addEventListener('focus', loadIfOnline, { once: true });
+      btn.addEventListener('touchstart', loadIfOnline, { passive: true, once: true });
     });
   }
 
@@ -837,7 +867,7 @@
     if (!nextUrl) return;
     var done = false;
     function prefetch() {
-      if (done) return;
+      if (done || navigator.onLine === false) return;
       done = true;
       var link = document.createElement('link');
       link.rel = 'prefetch';
@@ -846,6 +876,7 @@
       document.head.appendChild(link);
     }
     function schedule() {
+      if (navigator.onLine === false) return;
       var conn = navigator.connection;
       if (conn && (conn.saveData || /(^|-)2g$/.test(conn.effectiveType || ''))) return;
       try {
