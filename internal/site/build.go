@@ -461,7 +461,10 @@ func (b *Builder) prune(releasesDir, current string) {
 		}
 	}
 	sort.Strings(names)
-	keep := 5
+	// Keep only the current and previous release: each release now stores the
+	// full-site and per-book offline bundles, so retaining five multiplies disk
+	// usage without providing extra rollback value.
+	keep := 2
 	for len(names) > keep {
 		old := names[0]
 		names = names[1:]

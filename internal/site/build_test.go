@@ -506,7 +506,7 @@ func TestBuilderBuildAndRepublish(t *testing.T) {
 			releaseCount++
 		}
 	}
-	if releaseCount < 2 {
-		t.Fatalf("release dir count = %d, want >= 2", releaseCount)
+	if releaseCount != 2 {
+		t.Fatalf("release dir count = %d, want 2 (current + previous)", releaseCount)
 	}
 }
