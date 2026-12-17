@@ -388,8 +388,7 @@
         fillReadingCard(contCard, {
           href: prog.path,
           kicker: '继续阅读',
-          title: prog.bookName + ' ' + prog.chapter,
-          meta: '上次位置'
+          title: prog.bookName + ' ' + prog.chapter
         });
         visible++;
       } else {
@@ -402,8 +401,7 @@
         fillReadingCard(recCard, {
           href: '/recent/',
           kicker: '最近阅读',
-          title: hist.length + ' 条记录',
-          meta: '全部记录'
+          title: hist.length + ' 条记录'
         });
         visible++;
       } else {
@@ -416,8 +414,7 @@
         fillReadingCard(markCard, {
           href: '/bookmarks/',
           kicker: '我的收藏',
-          title: marks.length + ' 条收藏',
-          meta: '全部收藏'
+          title: marks.length + ' 条收藏'
         });
         visible++;
       } else {
