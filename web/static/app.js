@@ -629,11 +629,10 @@
     var root = document.querySelector('main[data-book-slug][data-chapter]');
     if (!root) return;
     var bookSlug = root.getAttribute('data-book-slug') || '';
-    var bookName = root.getAttribute('data-book-name') || '';
     var chapter = toPositiveInt(root.getAttribute('data-chapter'));
     var count = toPositiveInt(root.getAttribute('data-chapter-count'));
     var bookUrl = root.getAttribute('data-book-url') || ('/book/' + bookSlug + '/');
-    if (!bookName || !chapter) return;
+    if (!bookSlug || !chapter) return;
     var statusEl = document.getElementById('chapter-tool-status');
     var statusTimer = null;
     function setStatus(msg) {
