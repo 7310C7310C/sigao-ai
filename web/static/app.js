@@ -547,10 +547,6 @@
     writeJSON(BOOKMARKS_KEY, items.slice(0, MAX_BOOKMARKS));
   }
   function bookmarkKey(path, line) { return path + '#' + line; }
-  function isBookmarked(path, line) {
-    var key = bookmarkKey(path, line);
-    return getBookmarks().some(function (b) { return bookmarkKey(b.path, b.line) === key; });
-  }
   function toggleBookmark(entry) {
     var key = bookmarkKey(entry.path, entry.line);
     var items = getBookmarks();

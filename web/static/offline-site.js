@@ -113,14 +113,6 @@
         return cache.delete(activeKeyURL());
       }).catch(function () {});
     }
-    function isPackageAsset(req) {
-      try {
-        var path = new URL(req.url).pathname;
-        return path.indexOf('/assets/offline-search-') === 0 || path.indexOf('/assets/offline-manifest-') === 0 || path.indexOf('/assets/offline-bundle-') === 0;
-      } catch (e) {
-        return false;
-      }
-    }
     function deleteAllKeys(cache) {
       return cache.keys().then(function (keys) {
         return Promise.all(keys.map(function (req) { return cache.delete(req); }));

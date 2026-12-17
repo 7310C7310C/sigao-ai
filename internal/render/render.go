@@ -37,7 +37,9 @@ func New() (*Renderer, error) {
 		sum := sha256.Sum256(b)
 		hashes[name] = hex.EncodeToString(sum[:])[:10]
 	}
-	version := hashes["app.css"] + hashes["app.js"] + hashes["ai.js"] + hashes["offline.js"] + hashes["offline-site.js"] + hashes["offline-search.js"] + hashes["boot.js"] + hashes["favicon.svg"] + hashes["manifest.webmanifest"] + hashes["icon-192.png"] + hashes["icon-512.png"] + hashes["apple-touch-icon.png"] + hashes["og-image.png"] + hashes["sw.js"]
+	versionSeed := hashes["app.css"] + hashes["app.js"] + hashes["ai.js"] + hashes["offline.js"] + hashes["offline-site.js"] + hashes["offline-search.js"] + hashes["boot.js"] + hashes["favicon.svg"] + hashes["manifest.webmanifest"] + hashes["icon-192.png"] + hashes["icon-512.png"] + hashes["apple-touch-icon.png"] + hashes["og-image.png"] + hashes["sw.js"]
+	versionSum := sha256.Sum256([]byte(versionSeed))
+	version := hex.EncodeToString(versionSum[:8])
 
 	cssBytes, err := web.FS.ReadFile("static/app.css")
 	if err != nil {

@@ -89,6 +89,9 @@ func TestSiteInlineCriticalAssets(t *testing.T) {
 	if site.AssetOfflineSiteJS == "" || site.AssetOfflineSearchJS == "" {
 		t.Error("offline-site.js or offline-search.js asset URL empty")
 	}
+	if len(site.AssetVersion) != 16 {
+		t.Errorf("AssetVersion length = %d, want 16", len(site.AssetVersion))
+	}
 }
 
 func TestCSSSubsetPerTemplate(t *testing.T) {
