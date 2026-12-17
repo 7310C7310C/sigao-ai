@@ -580,6 +580,21 @@
     for (var mi = 0; mi < marks.length; mi++) {
       markedMap[bookmarkKey(marks[mi].path, marks[mi].line)] = true;
     }
+    var toastEl = document.createElement('span');
+    toastEl.id = 'verse-mark-toast';
+    toastEl.className = 'verse-mark-toast';
+    toastEl.setAttribute('role', 'status');
+    toastEl.setAttribute('aria-live', 'polite');
+    document.body.appendChild(toastEl);
+    var toastTimer = null;
+    function showToast(text) {
+      toastEl.textContent = text;
+      toastEl.classList.add('is-visible');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(function () {
+        toastEl.classList.remove('is-visible');
+      }, 1600);
+    }
     var verses = toArray(document.querySelectorAll('.verse:not(.note)[data-line]'));
     verses.forEach(function (v) {
       var vt = v.querySelector('.vt');
@@ -587,30 +602,28 @@
       if (!vt || !vn) return;
       var line = toNonNegativeInt(v.getAttribute('data-line'));
       if (line < 0) return;
+      var verseRef = vn.textContent.trim();
       var key = bookmarkKey(path, line);
       var btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'verse-bookmark';
-      btn.setAttribute('aria-label', '收藏第 ' + vn.textContent.trim() + ' 节');
-      btn.setAttribute('title', '收藏本节');
-      btn.textContent = '☆';
+      btn.className = 'vn verse-mark-toggle';
+      btn.textContent = verseRef;
+      v.replaceChild(btn, vn);
       function sync() {
         var marked = !!markedMap[key];
         btn.classList.toggle('is-bookmarked', marked);
-        btn.textContent = marked ? '★' : '☆';
         btn.setAttribute('aria-pressed', marked ? 'true' : 'false');
-        btn.setAttribute('aria-label', (marked ? '取消收藏第 ' : '收藏第 ') + vn.textContent.trim() + ' 节');
-        btn.setAttribute('title', marked ? '取消收藏' : '收藏本节');
+        btn.setAttribute('aria-label', (marked ? '取消收藏第 ' : '收藏第 ') + verseRef + ' 节');
+        btn.setAttribute('title', marked ? '取消收藏本节' : '收藏本节');
       }
       sync();
-      v.classList.add('has-bookmark');
       btn.addEventListener('click', function (e) {
         e.stopPropagation();
         var added = toggleBookmark({
           bookSlug: bookSlug,
           bookName: bookName,
           chapter: chapter,
-          verseRef: vn.textContent.trim(),
+          verseRef: verseRef,
           line: line,
           text: vt.textContent.trim(),
           path: path,
@@ -619,8 +632,8 @@
         if (added) markedMap[key] = true;
         else delete markedMap[key];
         sync();
+        showToast((added ? '已收藏第 ' : '已取消收藏第 ') + verseRef + ' 节');
       });
-      v.appendChild(btn);
     });
   }
 
@@ -688,7 +701,7 @@
       if (!items.length) {
         var p = document.createElement('p');
         p.className = 'muted recent-empty';
-        p.textContent = '暂无收藏，去经文章节点击星标即可收藏。';
+        p.textContent = '暂无收藏，在经文章节点按左侧节号即可收藏。';
         list.appendChild(p);
         if (clearBtn) clearBtn.hidden = true;
         return;

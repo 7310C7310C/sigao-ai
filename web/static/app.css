@@ -203,10 +203,12 @@ mark{background:var(--mark);color:inherit;padding:0 .12em;border-radius:3px;}
 .empty-state{margin:1.2rem 0;padding:1.4rem 1rem;text-align:center;background:var(--card);border:1px dashed var(--line);border-radius:14px;color:var(--ink-soft);font-size:.9rem;}
 .empty-title{margin:0 0 .35rem;font-family:var(--serif);font-size:1.15rem;font-weight:700;color:var(--ink);}
 .verse{position:relative;}
-.verse-bookmark{position:absolute;right:.15rem;top:.35rem;display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--muted);font-size:1rem;line-height:1;cursor:pointer;opacity:.38;transition:opacity .16s ease,color .16s ease,background-color .16s ease;}
-.verse-bookmark:hover,.verse-bookmark:focus-visible{opacity:1;color:var(--accent-text);background:var(--accent-soft);}
-.verse-bookmark.is-bookmarked{opacity:1;color:var(--accent-text);}
-.verse.has-bookmark{padding-right:2.25rem;}
+.verse .vn.verse-mark-toggle{appearance:none;-webkit-appearance:none;display:flex;align-items:flex-start;justify-content:flex-end;align-self:stretch;width:100%;min-height:36px;margin:0;padding:.38em .05em 0;border:0;border-radius:8px;background:transparent;color:var(--accent-text);font-family:var(--sans);font-size:.68rem;font-weight:700;line-height:1.4;font-variant-numeric:tabular-nums;text-align:right;cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:manipulation;transition:background-color .16s ease,color .16s ease;}
+.verse .vn.verse-mark-toggle:focus-visible{background:var(--accent-soft);color:var(--accent-text);outline:2px solid var(--accent-text);outline-offset:1px;}
+@media (hover:hover){.verse .vn.verse-mark-toggle:hover{background:var(--accent-soft);color:var(--accent-text);}}
+.verse .vn.verse-mark-toggle[aria-pressed="true"]{background:var(--accent);color:var(--accent-contrast);}
+.verse-mark-toast{position:fixed;left:50%;bottom:calc(1.1rem + env(safe-area-inset-bottom));z-index:75;transform:translate(-50%,8px);max-width:calc(100vw - 2rem);padding:.42rem .85rem;border-radius:999px;background:var(--ink);color:var(--paper);box-shadow:var(--shadow-lg);font-size:.8rem;line-height:1.45;text-align:center;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .16s ease,transform .16s ease;}
+.verse-mark-toast.is-visible{opacity:.95;transform:translate(-50%,0);}
 .bookmarks-list{margin:.4rem 0 1.2rem;display:flex;flex-direction:column;gap:.6rem;}
 .bookmark-item{display:flex;align-items:flex-start;gap:.65rem;padding:.75rem .85rem;background:var(--card);border:1px solid var(--line);border-radius:12px;}
 .bookmark-main{flex:1;min-width:0;}
@@ -239,9 +241,7 @@ ul.recent-list{list-style:none;padding:0;display:flex;flex-direction:column;gap:
 @media (max-width:480px){.brand-text{display:none;}
 .header-inner{padding:.4rem .55rem;gap:.4rem;}
 .container{padding-left:.8rem;padding-right:.8rem;}
-.verse{grid-template-columns:1.9em 1fr;gap:.35rem;padding-left:0;padding-right:0;}
-.verse.has-bookmark{padding-right:2rem;}
-.verse-bookmark{opacity:.58;}
+.verse{grid-template-columns:2.1em 1fr;gap:.35rem;padding-left:0;padding-right:0;}
 .chapter-nav .nav-label{max-width:9.5em;}
 }
 @media (min-width:640px){.reading-cards{grid-template-columns:repeat(3,minmax(0,1fr));gap:.65rem;}.reading-cards[data-count="1"]{grid-template-columns:minmax(0,24rem);justify-content:center;}.reading-cards[data-count="2"]{grid-template-columns:repeat(2,minmax(0,1fr));}.reading-cards[data-count="3"]{grid-template-columns:repeat(3,minmax(0,1fr));}
@@ -250,7 +250,7 @@ ul.recent-list{list-style:none;padding:0;display:flex;flex-direction:column;gap:
 
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important;scroll-behavior:auto !important;}
 }
-@media print{.site-header,.back-to-top,.skip-link,.settings-panel,.chapter-nav,.chapter-share,.ai-actions,.ai-panel,.breadcrumb,.chapter-back,.noscript-note,.offline-book{display:none !important;}
+@media print{.site-header,.back-to-top,.skip-link,.settings-panel,.chapter-nav,.chapter-share,.ai-actions,.ai-panel,.breadcrumb,.chapter-back,.noscript-note,.offline-book,.verse-mark-toast{display:none !important;}
 body{background:#fff;color:#000;display:block;}
 .container{max-width:none;padding:0;}
 .chapter-page{max-width:none;}
