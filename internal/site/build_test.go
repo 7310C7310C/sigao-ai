@@ -446,7 +446,7 @@ func TestBuilderBuildAndRepublish(t *testing.T) {
 		t.Error("sitemap should not include 404 page")
 	}
 	bookHTML := readBuildTestFile(t, filepath.Join(currentDir, "book", "genesis", "index.html"))
-	if !strings.Contains(bookHTML, "本卷导读") || !strings.Contains(bookHTML, "创造、原罪、应许与盟约") {
+	if !strings.Contains(bookHTML, "本卷导读") || !strings.Contains(bookHTML, "创造并珍爱世界") {
 		t.Error("book page missing curated intro")
 	}
 	offlineVersionRe := regexp.MustCompile(`data-offline-version="([0-9a-f]{12})"`)

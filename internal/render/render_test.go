@@ -384,7 +384,7 @@ func TestPublicHeadSEOAndAssets(t *testing.T) {
 	}
 	// Bookmark page and book intro content.
 	bookHTML, _ := r.RenderBytes("book.html", render.BookPage{Site: site, Title: "书", Book: book, Intro: render.BookIntroFor("genesis")})
-	if !strings.Contains(string(bookHTML), "本卷导读") || !strings.Contains(string(bookHTML), "创造、原罪") || !strings.Contains(string(bookHTML), "搜索本卷") {
+	if !strings.Contains(string(bookHTML), "本卷导读") || !strings.Contains(string(bookHTML), "创造并珍爱世界") || !strings.Contains(string(bookHTML), "搜索本卷") {
 		t.Error("book page missing intro or local search form")
 	}
 	chapterHTML, _ := r.RenderBytes("chapter.html", render.ChapterPage{Site: site, Title: "章", Book: book, Chapter: 1, Verses: []model.Verse{{LineIndex: 1, VerseRef: "1", Text: "起初"}}})
