@@ -9,20 +9,21 @@ import (
 
 // Site holds global site metadata and versioned asset URLs.
 type Site struct {
-	Title        string
-	Description  string
-	URL          string
-	AssetCSS     string
-	AssetJS      string
-	AssetAIJS    string
-	AssetBootJS  string
-	AdminCSS     string
-	AdminJS      string
-	AssetVersion string
-	InlineCSS    template.CSS
-	BootInline   template.JS
-	BootHash     string
-	CSP          string
+	Title          string
+	Description    string
+	URL            string
+	AssetCSS       string
+	AssetJS        string
+	AssetAIJS      string
+	AssetOfflineJS string
+	AssetBootJS    string
+	AdminCSS       string
+	AdminJS        string
+	AssetVersion   string
+	InlineCSS      template.CSS
+	BootInline     template.JS
+	BootHash       string
+	CSP            string
 }
 
 // BookGroup is a category group inside a testament.

@@ -20,7 +20,8 @@ func TestRenderAllTemplates(t *testing.T) {
 	site := render.Site{
 		Title: "思高小助手", Description: "desc", URL: "https://sigao.app",
 		AssetCSS: "/assets/app.css?v=1", AssetJS: "/assets/app.js?v=1", AssetBootJS: "/assets/boot.js?v=1",
-		AdminCSS: "/assets/admin.css?v=1", AdminJS: "/assets/admin.js?v=1", AssetVersion: "1",
+		AssetOfflineJS: "/assets/offline.js?v=1",
+		AdminCSS:       "/assets/admin.css?v=1", AdminJS: "/assets/admin.js?v=1", AssetVersion: "1",
 	}
 	book := &model.Book{ID: 1, Slug: "matthew", Name: "玛窦福音", Testament: "新约", Category: "福音", OrderIndex: 47, ChapterCount: 28}
 	prev := &model.NavTarget{BookID: 1, BookSlug: "matthew", BookName: "玛窦福音", Chapter: 1}
@@ -80,6 +81,9 @@ func TestSiteInlineCriticalAssets(t *testing.T) {
 	if site.AssetAIJS == "" {
 		t.Error("AssetAIJS empty")
 	}
+	if site.AssetOfflineJS == "" {
+		t.Error("AssetOfflineJS empty")
+	}
 }
 
 func TestCSSSubsetPerTemplate(t *testing.T) {
@@ -102,7 +106,7 @@ func TestCSSSubsetPerTemplate(t *testing.T) {
 		},
 		"book.html": {
 			data:    render.BookPage{Site: site, Title: "书", Canonical: site.URL + "/book/matthew/", Book: book, Chapters: []render.ChapterLink{{Number: 1, URL: "/book/matthew/1/"}}},
-			want:    []string{".chapter-grid", ".meta-row", ".chip-neutral"},
+			want:    []string{".chapter-grid", ".meta-row", ".chip-neutral", ".offline-book"},
 			notWant: []string{".verse .vt", ".testament-title", ".search-form"},
 		},
 		"chapter.html": {
@@ -150,6 +154,13 @@ func TestCSSSubsetPerTemplate(t *testing.T) {
 			t.Fatalf("render %s: %v", name, err)
 		}
 		html := string(out)
+		if name == "book.html" {
+			for _, want := range []string{`id="offline-book"`, `data-book-slug="matthew"`, `id="offline-download"`, `id="offline-remove"`, `id="offline-status"`} {
+				if !strings.Contains(html, want) {
+					t.Errorf("book.html: missing %q", want)
+				}
+			}
+		}
 		if strings.Contains(html, "/*__SIGAO_INLINE_CSS__*/") {
 			t.Errorf("%s: CSS marker was not substituted", name)
 		}
@@ -222,6 +233,17 @@ func TestEarlyDeferScriptInHead(t *testing.T) {
 		scriptPos := strings.Index(html, script)
 		if headEnd < 0 || scriptPos < 0 || scriptPos > headEnd {
 			t.Errorf("%s: app.js script not in head (pos=%d headEnd=%d)", name, scriptPos, headEnd)
+		}
+		offlineScript := `<script src="` + site.AssetOfflineJS + `" defer></script>`
+		if name == "book.html" {
+			if !strings.Contains(html, offlineScript) {
+				t.Error("book.html: missing deferred offline.js script")
+			}
+			if strings.Index(html, offlineScript) > headEnd {
+				t.Error("book.html: offline.js script not in head")
+			}
+		} else if strings.Contains(html, offlineScript) {
+			t.Errorf("%s: offline.js should only be loaded on book pages", name)
 		}
 		if name == "chapter.html" {
 			if !strings.Contains(html, `data-ai-script="`+site.AssetAIJS+`"`) {

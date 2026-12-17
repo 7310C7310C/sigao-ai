@@ -1,0 +1,331 @@
+(function () {
+  'use strict';
+  var OFFLINE_BOOKS_KEY = 'sigao.offline.books.v1';
+  var OFFLINE_CACHE = 'sigao-offline-v1';
+  var ASSETS_CACHE = 'sigao-assets-v1';
+
+  function toArray(list) {
+    return Array.prototype.slice.call(list || []);
+  }
+  function storageGet(key) {
+    try { return window.localStorage.getItem(key); } catch (e) { return null; }
+  }
+  function storageSet(key, value) {
+    try { window.localStorage.setItem(key, value); return true; } catch (e) { return false; }
+  }
+  function readJSON(key, fallback) {
+    var raw = storageGet(key);
+    if (!raw) return fallback;
+    try {
+      var value = JSON.parse(raw);
+      return value == null ? fallback : value;
+    } catch (e) {
+      return fallback;
+    }
+  }
+  function writeJSON(key, value) {
+    storageSet(key, JSON.stringify(value));
+  }
+
+  /* ---------- Offline book download ---------- */
+  function initOfflineBook() {
+    var page = document.querySelector('.book-page[data-book-slug]');
+    var section = document.getElementById('offline-book');
+    if (!page || !section) return;
+    if (!('caches' in window) || !('serviceWorker' in navigator) || !navigator.serviceWorker.ready) return;
+    var statusEl = document.getElementById('offline-status');
+    var downloadBtn = document.getElementById('offline-download');
+    var removeBtn = document.getElementById('offline-remove');
+    if (!statusEl || !downloadBtn || !removeBtn) return;
+    var slug = page.getAttribute('data-book-slug') || '';
+    var bookName = page.getAttribute('data-book-name') || '';
+    if (!slug || !bookName) return;
+    var pageURL = location.origin + location.pathname;
+    var pagePrefix = '/book/' + slug + '/';
+    var seen = {};
+    var chapterURLs = [];
+    toArray(document.querySelectorAll('.chapter-grid a[href]')).forEach(function (a) {
+      var href = '';
+      try { href = new URL(a.getAttribute('href'), location.href).href.split('#')[0]; } catch (e) { href = (a.href || '').split('#')[0]; }
+      if (!href || href === pageURL || seen[href]) return;
+      try { if (new URL(href).pathname.indexOf(pagePrefix) !== 0) return; } catch (e2) { return; }
+      seen[href] = true;
+      chapterURLs.push(href);
+    });
+    if (!chapterURLs.length) return;
+    var expectedPages = chapterURLs.length + 1;
+    var state = 'idle';
+    var progress = { done: 0, total: expectedPages };
+    var downloaded = false;
+    var lastError = '';
+    var refreshSeq = 0;
+
+    function isOnline() {
+      return navigator.onLine !== false;
+    }
+    function currentVersion() {
+      var meta = document.querySelector('meta[name="sw-version"]');
+      return meta ? meta.getAttribute('content') || '' : '';
+    }
+    function getBooks() {
+      var books = readJSON(OFFLINE_BOOKS_KEY, {});
+      return books && typeof books === 'object' ? books : {};
+    }
+    function setStatus(text, isError) {
+      statusEl.textContent = text;
+      statusEl.classList.toggle('is-error', !!isError);
+    }
+    function render() {
+      section.hidden = false;
+      var online = isOnline();
+      if (state === 'downloading') {
+        setStatus('正在下载 ' + progress.done + ' / ' + progress.total + ' 章…', false);
+        downloadBtn.hidden = false;
+        downloadBtn.textContent = '下载中…';
+        downloadBtn.disabled = true;
+        removeBtn.hidden = true;
+        return;
+      }
+      if (state === 'removing') {
+        setStatus('正在删除离线内容…', false);
+        downloadBtn.hidden = true;
+        removeBtn.hidden = true;
+        return;
+      }
+      if (downloaded) {
+        var meta = getBooks()[slug];
+        var version = currentVersion();
+        var mismatch = !!(version && (!meta || typeof meta !== 'object' || !meta.version || meta.version !== version));
+        var text = '已离线 · ' + chapterURLs.length + ' 章';
+        if (mismatch) text += ' · 有新版本可更新';
+        if (lastError) text = lastError + ' ' + text;
+        setStatus(text, !!lastError);
+        downloadBtn.hidden = false;
+        downloadBtn.textContent = mismatch ? '更新离线' : '重新下载';
+        downloadBtn.disabled = !online;
+        removeBtn.hidden = false;
+        removeBtn.disabled = false;
+        return;
+      }
+      if (!online) {
+        setStatus('当前离线，联网后可下载本卷。', false);
+        downloadBtn.hidden = false;
+        downloadBtn.textContent = '离线下载本卷';
+        downloadBtn.disabled = true;
+        removeBtn.hidden = true;
+        return;
+      }
+      setStatus(lastError || '下载本卷后，无网络也能阅读。', !!lastError);
+      downloadBtn.hidden = false;
+      downloadBtn.textContent = lastError ? '重试下载' : '离线下载本卷';
+      downloadBtn.disabled = false;
+      removeBtn.hidden = true;
+    }
+    function countBookPages(cache) {
+      return cache.keys().then(function (keys) {
+        var count = 0;
+        keys.forEach(function (req) {
+          try {
+            if (new URL(req.url).pathname.indexOf(pagePrefix) === 0) count += 1;
+          } catch (e) {}
+        });
+        return count;
+      });
+    }
+    function clearBookPages() {
+      return caches.open(OFFLINE_CACHE).then(function (cache) {
+        return cache.keys().then(function (keys) {
+          var jobs = [];
+          keys.forEach(function (req) {
+            try {
+              if (new URL(req.url).pathname.indexOf(pagePrefix) === 0) jobs.push(cache.delete(req));
+            } catch (e) {}
+          });
+          return Promise.all(jobs);
+        });
+      });
+    }
+    function refresh() {
+      if (state !== 'idle') return Promise.resolve();
+      var seq = ++refreshSeq;
+      return caches.open(OFFLINE_CACHE).then(function (cache) {
+        return countBookPages(cache);
+      }).then(function (count) {
+        if (seq !== refreshSeq || state !== 'idle') return;
+        var books = getBooks();
+        if (count >= expectedPages) {
+          downloaded = true;
+          if (!books[slug] || typeof books[slug] !== 'object') {
+            books[slug] = { name: bookName, chapters: chapterURLs.length, version: '', updatedAt: 0 };
+            writeJSON(OFFLINE_BOOKS_KEY, books);
+          }
+          render();
+          return;
+        }
+        downloaded = false;
+        if (books[slug]) {
+          delete books[slug];
+          writeJSON(OFFLINE_BOOKS_KEY, books);
+        }
+        if (count > 0) {
+          return clearBookPages().then(function () {
+            if (seq === refreshSeq && state === 'idle') render();
+          });
+        }
+        render();
+      }).catch(function () {
+        if (seq === refreshSeq) render();
+      });
+    }
+    function runPool(items, limit, worker) {
+      var next = 0;
+      var failure = null;
+      var runners = [];
+      function run() {
+        if (failure || next >= items.length) return Promise.resolve();
+        var idx = next++;
+        return Promise.resolve().then(function () {
+          return worker(items[idx], idx);
+        }).then(run, function (err) {
+          if (!failure) failure = err;
+        });
+      }
+      var count = Math.min(limit, items.length);
+      for (var i = 0; i < count; i++) runners.push(run());
+      return Promise.all(runners).then(function () {
+        if (failure) throw failure;
+      });
+    }
+    function cacheShellAndAssets() {
+      var assets = [];
+      var seenAssets = {};
+      function addAsset(href) {
+        if (!href) return;
+        try {
+          var u = new URL(href, location.href);
+          if (u.origin === location.origin && u.pathname.indexOf('/assets/') === 0 && !seenAssets[u.href]) {
+            seenAssets[u.href] = true;
+            assets.push(u.href);
+          }
+        } catch (e) {}
+      }
+      function ignore() {}
+      toArray(document.querySelectorAll('script[src]')).forEach(function (el) {
+        addAsset(el.getAttribute('src'));
+      });
+      toArray(document.querySelectorAll('link[href]')).forEach(function (el) {
+        var rel = (el.getAttribute('rel') || '').toLowerCase();
+        if (rel === 'manifest' || rel === 'icon' || rel === 'apple-touch-icon') addAsset(el.getAttribute('href'));
+      });
+      return caches.open(OFFLINE_CACHE).then(function (cache) {
+        return Promise.all(['/', '/bookmarks/', '/recent/'].map(function (path) {
+          var url = location.origin + path;
+          return fetch(url, { credentials: 'same-origin', cache: 'no-store' }).then(function (res) {
+            if (!res || !res.ok) return;
+            return cache.put(url, res);
+          }).catch(ignore);
+        }));
+      }).then(function () {
+        return caches.open(ASSETS_CACHE);
+      }).then(function (cache) {
+        return Promise.all(assets.map(function (url) {
+          return cache.match(url).then(function (hit) {
+            if (hit) return;
+            return fetch(url, { credentials: 'same-origin' }).then(function (res) {
+              if (!res || !res.ok) return;
+              return cache.put(url, res);
+            });
+          }).catch(ignore);
+        }));
+      });
+    }
+    function downloadBook() {
+      if (state !== 'idle' || !isOnline()) return;
+      var wasDownloaded = downloaded;
+      state = 'downloading';
+      progress = { done: 0, total: expectedPages };
+      lastError = '';
+      render();
+      var urls = [pageURL].concat(chapterURLs);
+      caches.open(OFFLINE_CACHE).then(function (cache) {
+        return runPool(urls, 4, function (url) {
+          return fetch(url, { credentials: 'same-origin', cache: 'no-store' }).then(function (res) {
+            if (!res || !res.ok) throw new Error('bad status');
+            var type = res.headers.get('content-type') || '';
+            if (type.indexOf('text/html') === -1) throw new Error('bad content type');
+            return cache.put(url, res).then(function () {
+              progress.done += 1;
+              render();
+            });
+          });
+        });
+      }).then(function () {
+        return cacheShellAndAssets();
+      }).then(function () {
+        var books = getBooks();
+        books[slug] = {
+          name: bookName,
+          chapters: chapterURLs.length,
+          version: currentVersion(),
+          updatedAt: Date.now()
+        };
+        writeJSON(OFFLINE_BOOKS_KEY, books);
+        state = 'idle';
+        downloaded = true;
+        lastError = '';
+        render();
+      }).catch(function (err) {
+        state = 'idle';
+        var quota = !!(err && (err.name === 'QuotaExceededError' || err.code === 22));
+        lastError = quota ? '存储空间不足，无法下载本卷。' : (wasDownloaded ? '更新失败，已保留原离线内容。' : '下载失败，请检查网络后重试。');
+        if (wasDownloaded) {
+          downloaded = true;
+          render();
+          return;
+        }
+        downloaded = false;
+        clearBookPages().then(function () { render(); }, function () { render(); });
+      });
+    }
+    function removeBook() {
+      if (state !== 'idle') return;
+      if (!window.confirm('删除《' + bookName + '》的离线内容？')) return;
+      state = 'removing';
+      lastError = '';
+      render();
+      clearBookPages().then(function () {
+        var books = getBooks();
+        if (books[slug]) {
+          delete books[slug];
+          writeJSON(OFFLINE_BOOKS_KEY, books);
+        }
+        state = 'idle';
+        downloaded = false;
+        render();
+      }, function () {
+        state = 'idle';
+        lastError = '删除失败，请重试。';
+        render();
+      });
+    }
+
+    downloadBtn.addEventListener('click', downloadBook);
+    removeBtn.addEventListener('click', removeBook);
+    window.addEventListener('online', function () {
+      lastError = '';
+      if (state === 'idle') refresh(); else render();
+    });
+    window.addEventListener('offline', function () {
+      if (state === 'idle') render();
+    });
+    navigator.serviceWorker.ready.then(function () {
+      if (state === 'idle') refresh();
+    }).catch(function () {});
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initOfflineBook);
+  } else {
+    initOfflineBook();
+  }
+})();

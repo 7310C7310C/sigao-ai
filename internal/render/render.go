@@ -29,7 +29,7 @@ type Renderer struct {
 // New parses all templates from the embedded filesystem.
 func New() (*Renderer, error) {
 	hashes := map[string]string{}
-	for _, name := range []string{"app.css", "app.js", "ai.js", "boot.js", "admin.css", "admin.js", "favicon.svg", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png", "og-image.png", "sw.js"} {
+	for _, name := range []string{"app.css", "app.js", "ai.js", "offline.js", "boot.js", "admin.css", "admin.js", "favicon.svg", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png", "og-image.png", "sw.js"} {
 		b, err := web.FS.ReadFile("static/" + name)
 		if err != nil {
 			return nil, fmt.Errorf("read static %s: %w", name, err)
@@ -37,7 +37,7 @@ func New() (*Renderer, error) {
 		sum := sha256.Sum256(b)
 		hashes[name] = hex.EncodeToString(sum[:])[:10]
 	}
-	version := hashes["app.css"] + hashes["app.js"] + hashes["ai.js"] + hashes["boot.js"] + hashes["favicon.svg"] + hashes["manifest.webmanifest"] + hashes["icon-192.png"] + hashes["icon-512.png"] + hashes["apple-touch-icon.png"] + hashes["og-image.png"] + hashes["sw.js"]
+	version := hashes["app.css"] + hashes["app.js"] + hashes["ai.js"] + hashes["offline.js"] + hashes["boot.js"] + hashes["favicon.svg"] + hashes["manifest.webmanifest"] + hashes["icon-192.png"] + hashes["icon-512.png"] + hashes["apple-touch-icon.png"] + hashes["og-image.png"] + hashes["sw.js"]
 
 	cssBytes, err := web.FS.ReadFile("static/app.css")
 	if err != nil {
@@ -74,20 +74,21 @@ func (r *Renderer) Site(cfg *config.Config) Site {
 	}
 	v := r.version
 	return Site{
-		Title:        "思高小助手",
-		Description:  "天主教思高圣经在线阅读、全文搜索与 AI 读经辅助。",
-		URL:          siteURL,
-		AssetCSS:     "/assets/app.css?v=" + r.hashes["app.css"],
-		AssetJS:      "/assets/app.js?v=" + r.hashes["app.js"],
-		AssetAIJS:    "/assets/ai.js?v=" + r.hashes["ai.js"],
-		AssetBootJS:  "/assets/boot.js?v=" + r.hashes["boot.js"],
-		AdminCSS:     "/assets/admin.css?v=" + r.hashes["admin.css"],
-		AdminJS:      "/assets/admin.js?v=" + r.hashes["admin.js"],
-		AssetVersion: v,
-		InlineCSS:    r.css.full,
-		BootInline:   r.bootInline,
-		BootHash:     r.bootHash,
-		CSP:          r.csp,
+		Title:          "思高小助手",
+		Description:    "天主教思高圣经在线阅读、全文搜索与 AI 读经辅助。",
+		URL:            siteURL,
+		AssetCSS:       "/assets/app.css?v=" + r.hashes["app.css"],
+		AssetJS:        "/assets/app.js?v=" + r.hashes["app.js"],
+		AssetAIJS:      "/assets/ai.js?v=" + r.hashes["ai.js"],
+		AssetOfflineJS: "/assets/offline.js?v=" + r.hashes["offline.js"],
+		AssetBootJS:    "/assets/boot.js?v=" + r.hashes["boot.js"],
+		AdminCSS:       "/assets/admin.css?v=" + r.hashes["admin.css"],
+		AdminJS:        "/assets/admin.js?v=" + r.hashes["admin.js"],
+		AssetVersion:   v,
+		InlineCSS:      r.css.full,
+		BootInline:     r.bootInline,
+		BootHash:       r.bootHash,
+		CSP:            r.csp,
 	}
 }
 

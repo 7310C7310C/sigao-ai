@@ -1,20 +1,50 @@
-/* Sigao service worker: offline reading for visited static pages and assets. */
+/* Sigao service worker: offline reading for visited pages, downloaded books and assets. */
 (function () {
   'use strict';
-  var version = '1';
-  try { version = new URL(self.location.href).searchParams.get('v') || '1'; } catch (e) {}
-  var CACHE = 'sigao-' + version;
-  var PAGES = CACHE + '-pages';
-  var ASSETS = CACHE + '-assets';
+  // Cache names are intentionally stable across site releases so downloaded
+  // books survive app.js/CSS/SW version changes. Asset URLs carry ?v= hashes.
+  var OFFLINE = 'sigao-offline-v1';
+  var PAGES = 'sigao-pages-v1';
+  var ASSETS = 'sigao-assets-v1';
+  var KEEP = [OFFLINE, PAGES, ASSETS];
+  var CACHE_PREFIX = 'sigao-';
+  var MAX_RUNTIME_PAGES = 80;
 
   function offlinePage() {
     var html = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>离线 · 思高小助手</title>' +
-      '<style>html{background:#f8f2ea;color:#2a2220;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:1.5rem;box-sizing:border-box}.box{max-width:26rem;text-align:center}h1{font-family:"Songti SC","Noto Serif CJK SC",serif;font-size:1.6rem;margin:0 0 .7rem}p{line-height:1.8;color:#554741}a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;margin-top:1rem;padding:.5rem 1.1rem;border:1px solid #dccdbf;border-radius:10px;color:#7c1f2d;text-decoration:none}</style></head>' +
-      '<body><div class="box"><h1>当前离线</h1><p>此页面尚未缓存。已访问过的章节与首页仍可离线阅读；搜索、AI 读经辅助需要联网。</p><a href="/">返回首页</a></div></body></html>';
+      '<style>html{background:#f8f2ea;color:#2a2220;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:1.5rem;box-sizing:border-box}.box{max-width:26rem;text-align:center}h1{font-family:"Songti SC","Noto Serif CJK SC",serif;font-size:1.6rem;margin:0 0 .7rem}p{line-height:1.8;color:#554741}a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;margin:1rem .25rem 0;padding:.5rem 1.1rem;border:1px solid #dccdbf;border-radius:10px;color:#7c1f2d;text-decoration:none}</style></head>' +
+      '<body><div class="box"><h1>当前离线</h1><p>此页面尚未缓存或离线下载。已离线下载的书卷可从首页、我的收藏或最近阅读打开；搜索、AI 读经辅助需要联网。</p><div><a href="/">返回首页</a><a href="/bookmarks/">我的收藏</a></div></div></body></html>';
     return new Response(html, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
   }
 
-  self.addEventListener('install', function (event) {
+  function trimCache(cache, max) {
+    return cache.keys().then(function (keys) {
+      if (keys.length <= max) return;
+      return Promise.all(keys.slice(0, keys.length - max).map(function (req) {
+        return cache.delete(req);
+      }));
+    });
+  }
+
+  function matchPage(cache, req, url) {
+    return cache.match(req, { ignoreSearch: true }).then(function (hit) {
+      if (hit || url.pathname === '/' || url.pathname.charAt(url.pathname.length - 1) === '/') return hit;
+      return cache.match(new Request(url.origin + url.pathname + '/'), { ignoreSearch: true });
+    });
+  }
+
+  function findCachedPage(req, url) {
+    return caches.open(PAGES).then(function (cache) {
+      return matchPage(cache, req, url);
+    }).then(function (hit) {
+      if (hit) return hit;
+      return caches.open(OFFLINE).then(function (cache) {
+        return matchPage(cache, req, url);
+      });
+    });
+  }
+
+  self.addEventListener('install', function () {
     self.skipWaiting();
   });
 
@@ -22,7 +52,7 @@
     event.waitUntil(
       caches.keys().then(function (keys) {
         return Promise.all(keys.map(function (key) {
-          if (key.indexOf('sigao-') === 0 && key !== CACHE && key !== PAGES && key !== ASSETS) {
+          if (key.indexOf(CACHE_PREFIX) === 0 && KEEP.indexOf(key) === -1) {
             return caches.delete(key);
           }
         }));
@@ -47,7 +77,8 @@
             if (hit) return hit;
             return fetch(req).then(function (res) {
               if (res && res.status === 200 && res.type === 'basic') {
-                cache.put(req, res.clone());
+                var copy = res.clone();
+                cache.put(req, copy).catch(function () {});
               }
               return res;
             });
@@ -61,16 +92,17 @@
         fetch(req).then(function (res) {
           if (path !== '/search' && res && res.status === 200 && res.type === 'basic') {
             var copy = res.clone();
-            caches.open(PAGES).then(function (cache) {
-              cache.put(req, copy).catch(function () {});
-            });
+            var saving = caches.open(PAGES).then(function (cache) {
+              return cache.put(req, copy).then(function () {
+                return trimCache(cache, MAX_RUNTIME_PAGES);
+              });
+            }).catch(function () {});
+            try { event.waitUntil(saving); } catch (e) {}
           }
           return res;
         }).catch(function () {
           if (path === '/search') return offlinePage();
-          return caches.open(PAGES).then(function (cache) {
-            return cache.match(req, { ignoreSearch: true });
-          }).then(function (hit) {
+          return findCachedPage(req, url).then(function (hit) {
             return hit || offlinePage();
           });
         })

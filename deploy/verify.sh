@@ -18,7 +18,7 @@ code=$(curl -sS -o /tmp/sigao_home.html -w '%{http_code}' --max-time 10 "$BASE/"
 assert_cmd "home book link" grep -q '/book/' /tmp/sigao_home.html
 
 code=$(curl -sS -o /tmp/sigao_book.html -w '%{http_code}' --max-time 10 "$BASE/book/matthew/" || true)
-[ "$code" = "200" ] && grep -q '玛窦福音' /tmp/sigao_book.html && ok "book page" || bad "book page ($code)"
+[ "$code" = "200" ] && grep -q '玛窦福音' /tmp/sigao_book.html && grep -q 'id="offline-book"' /tmp/sigao_book.html && ok "book page" || bad "book page ($code)"
 
 code=$(curl -sS --compressed -o /tmp/sigao_chapter.html -w '%{http_code}' --max-time 10 "$BASE/book/matthew/1/" || true)
 [ "$code" = "200" ] && grep -q '亚巴郎之子' /tmp/sigao_chapter.html && grep -q 'id="v-1"' /tmp/sigao_chapter.html && ok "chapter page" || bad "chapter page ($code)"
@@ -41,8 +41,8 @@ code=$(curl -sS -o /tmp/sigao_sitemap.xml -w '%{http_code}' --max-time 10 "$BASE
 code=$(curl -sS -o /tmp/sigao_robots.txt -w '%{http_code}' --max-time 10 "$BASE/robots.txt" || true)
 [ "$code" = "200" ] && grep -q 'Allow: /' /tmp/sigao_robots.txt && grep -q 'Sitemap:' /tmp/sigao_robots.txt && ok "robots allows indexing" || bad "robots allows indexing ($code)"
 
-code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "$BASE/sw.js" || true)
-[ "$code" = "200" ] && ok "service worker" || bad "service worker ($code)"
+code=$(curl -sS -o /tmp/sigao_sw.js -w '%{http_code}' --max-time 10 "$BASE/sw.js" || true)
+[ "$code" = "200" ] && grep -q "sigao-offline-v1" /tmp/sigao_sw.js && ok "service worker" || bad "service worker ($code)"
 
 code=$(curl -sS -o /tmp/sigao_book_intro.html -w '%{http_code}' --max-time 10 "$BASE/book/genesis/" || true)
 [ "$code" = "200" ] && grep -q '本卷导读' /tmp/sigao_book_intro.html && ok "book intro" || bad "book intro ($code)"
