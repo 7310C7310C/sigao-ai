@@ -11,7 +11,6 @@
   function init() {
     var page = document.getElementById('offline-page');
     if (!page) return;
-    if (!('caches' in window) || !('serviceWorker' in navigator) || !navigator.serviceWorker.ready) return;
     var panel = document.getElementById('offline-site-panel');
     var statusEl = document.getElementById('offline-site-status');
     var metaEl = document.getElementById('offline-site-meta');
@@ -20,13 +19,26 @@
     var downloadBtn = document.getElementById('offline-site-download');
     var cancelBtn = document.getElementById('offline-site-cancel');
     var removeBtn = document.getElementById('offline-site-remove');
+    var manifestURL = page.getAttribute('data-manifest-url') || '';
+    if (!panel || !statusEl || !metaEl || !downloadBtn || !cancelBtn || !removeBtn || !manifestURL) return;
+    function markUnavailable() {
+      panel.hidden = false;
+      statusEl.textContent = '当前离线功能不可用：Service Worker 未启用或注册失败。';
+      statusEl.classList.add('is-error');
+      downloadBtn.hidden = false;
+      downloadBtn.disabled = true;
+      cancelBtn.hidden = true;
+      removeBtn.hidden = true;
+      metaEl.textContent = '';
+    }
+    if (!('caches' in window) || !('serviceWorker' in navigator) || !navigator.serviceWorker.ready) {
+      markUnavailable();
+      return;
+    }
     var booksList = document.getElementById('offline-books-list');
     var booksEmpty = document.getElementById('offline-books-empty');
     var booksCount = document.getElementById('offline-books-count');
     var booksMessageEl = document.getElementById('offline-books-message');
-    if (!panel || !statusEl || !metaEl || !downloadBtn || !cancelBtn || !removeBtn) return;
-    var manifestURL = page.getAttribute('data-manifest-url') || '';
-    if (!manifestURL) return;
 
     var state = 'idle';
     var downloaded = false;
@@ -785,10 +797,19 @@
       if (e.key === SITE_KEY && state === 'idle') refresh();
       if (e.key === BOOKS_KEY) renderBooksList();
     });
+    var swReady = false;
+    var swReadyTimer = setTimeout(function () {
+      if (!swReady) markUnavailable();
+    }, 3500);
     loadManifestInfo();
     navigator.serviceWorker.ready.then(function () {
+      swReady = true;
+      clearTimeout(swReadyTimer);
       if (state === 'idle') refresh();
-    }).catch(function () {});
+    }).catch(function () {
+      clearTimeout(swReadyTimer);
+      markUnavailable();
+    });
   }
 
   if (document.readyState === 'loading') {

@@ -35,13 +35,22 @@
     var page = document.querySelector('.book-page[data-book-slug]');
     var section = document.getElementById('offline-book');
     if (!page || !section) return;
-    if (!('caches' in window) || !('serviceWorker' in navigator) || !navigator.serviceWorker.ready) return;
     var statusEl = document.getElementById('offline-status');
     var progressEl = document.getElementById('offline-progress');
     var progressBar = document.getElementById('offline-progress-bar');
     var downloadBtn = document.getElementById('offline-download');
     var removeBtn = document.getElementById('offline-remove');
     if (!statusEl || !downloadBtn || !removeBtn) return;
+    function markUnavailable() {
+      statusEl.textContent = '当前离线功能不可用：Service Worker 未启用或注册失败。';
+      statusEl.classList.add('is-error');
+      downloadBtn.disabled = true;
+      removeBtn.hidden = true;
+    }
+    if (!('caches' in window) || !('serviceWorker' in navigator) || !navigator.serviceWorker.ready) {
+      markUnavailable();
+      return;
+    }
     var slug = page.getAttribute('data-book-slug') || '';
     var bookName = page.getAttribute('data-book-name') || '';
     if (!slug || !bookName) return;
@@ -561,9 +570,18 @@
     window.addEventListener('offline', function () {
       if (state === 'idle') render();
     });
+    var swReady = false;
+    var swReadyTimer = setTimeout(function () {
+      if (!swReady) markUnavailable();
+    }, 3500);
     navigator.serviceWorker.ready.then(function () {
+      swReady = true;
+      clearTimeout(swReadyTimer);
       if (state === 'idle') refresh();
-    }).catch(function () {});
+    }).catch(function () {
+      clearTimeout(swReadyTimer);
+      markUnavailable();
+    });
   }
 
   if (document.readyState === 'loading') {
