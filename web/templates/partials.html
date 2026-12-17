@@ -37,7 +37,6 @@
       <input id="site-q" type="search" name="q" placeholder="搜索书卷或经文…" autocomplete="off" enterkeyhint="search">
       <button type="submit" class="search-submit" aria-label="搜索">搜索</button>
     </form>
-    <a class="header-offline" href="/offline/" aria-label="离线阅读与本地搜索" title="离线阅读与本地搜索">离线</a>
     <button type="button" id="settings-toggle" class="settings-toggle" aria-label="阅读设置" aria-expanded="false" aria-controls="settings-panel"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
     <div id="settings-panel" class="settings-panel" hidden>
       <div class="setting-group">
@@ -54,6 +53,10 @@
           <button type="button" data-action="theme" data-theme="light" aria-pressed="false">日间</button>
           <button type="button" data-action="theme" data-theme="dark" aria-pressed="false">夜间</button>
         </div>
+      </div>
+      <div class="setting-group">
+        <p class="setting-label">离线</p>
+        <a class="btn btn-ghost settings-offline-link" href="/offline/">离线管理</a>
       </div>
     </div>
   </div>

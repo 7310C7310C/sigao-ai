@@ -286,7 +286,7 @@ func (b *Builder) Build(ctx context.Context) (BuildResult, error) {
 	}
 	if err := writePage("offline/index.html", "offline.html", render.OfflinePage{
 		Site:        site,
-		Title:       "离线阅读 · 思高小助手",
+		Title:       "离线管理 · 思高小助手",
 		Canonical:   siteBase + "/offline/",
 		ManifestURL: manifestURL,
 	}); err != nil {
