@@ -248,6 +248,59 @@ func (b *Builder) Build(ctx context.Context) (BuildResult, error) {
 		}
 	}
 
+	// Offline full-site package: search index, versioned manifest and the two
+	// offline utility pages. Manifest/offline pages stay out of the sitemap.
+	_, searchVerses, err := b.st.SearchData(ctx)
+	if err != nil {
+		return BuildResult{}, fmt.Errorf("offline search data: %w", err)
+	}
+	indexBytes, err := buildOfflineSearchIndex(activeBooks, searchVerses)
+	if err != nil {
+		return BuildResult{}, fmt.Errorf("offline search index: %w", err)
+	}
+	searchIndexURL := "/assets/offline-search-" + shortContentHash(indexBytes) + ".json"
+	if err := out.write(strings.TrimPrefix(searchIndexURL, "/"), indexBytes, true); err != nil {
+		return BuildResult{}, err
+	}
+	manifestPages := make([]string, 0, len(sitemapPaths)+2)
+	manifestPages = append(manifestPages, sitemapPaths...)
+	manifestPages = append(manifestPages, "/offline/", "/offline-search/")
+	manifestAssets := []string{
+		site.AssetJS,
+		site.AssetOfflineJS,
+		site.AssetOfflineSiteJS,
+		site.AssetOfflineSearchJS,
+		"/assets/favicon.svg?v=" + site.AssetVersion,
+		"/assets/apple-touch-icon.png?v=" + site.AssetVersion,
+		"/assets/manifest.webmanifest?v=" + site.AssetVersion,
+		"/assets/icon-192.png?v=1",
+		"/assets/icon-512.png?v=1",
+	}
+	manifestBytes, err := buildOfflineManifest(name, searchIndexURL, manifestAssets, manifestPages)
+	if err != nil {
+		return BuildResult{}, fmt.Errorf("offline manifest: %w", err)
+	}
+	manifestURL := "/assets/offline-manifest-" + shortContentHash(manifestBytes) + ".json"
+	if err := out.write(strings.TrimPrefix(manifestURL, "/"), manifestBytes, true); err != nil {
+		return BuildResult{}, err
+	}
+	if err := writePage("offline/index.html", "offline.html", render.OfflinePage{
+		Site:        site,
+		Title:       "离线阅读 · 思高小助手",
+		Canonical:   siteBase + "/offline/",
+		ManifestURL: manifestURL,
+	}); err != nil {
+		return BuildResult{}, err
+	}
+	if err := writePage("offline-search/index.html", "offline_search.html", render.OfflineSearchPage{
+		Site:           site,
+		Title:          "离线搜索 · 思高小助手",
+		Canonical:      siteBase + "/offline-search/",
+		SearchIndexURL: searchIndexURL,
+	}); err != nil {
+		return BuildResult{}, err
+	}
+
 	// 404 page for static hosting fallbacks.
 	if err := writePage("404.html", "notfound.html", render.NotFoundPage{
 		Site:    site,

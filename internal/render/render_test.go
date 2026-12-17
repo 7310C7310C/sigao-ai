@@ -20,8 +20,10 @@ func TestRenderAllTemplates(t *testing.T) {
 	site := render.Site{
 		Title: "思高小助手", Description: "desc", URL: "https://sigao.app",
 		AssetCSS: "/assets/app.css?v=1", AssetJS: "/assets/app.js?v=1", AssetBootJS: "/assets/boot.js?v=1",
-		AssetOfflineJS: "/assets/offline.js?v=1",
-		AdminCSS:       "/assets/admin.css?v=1", AdminJS: "/assets/admin.js?v=1", AssetVersion: "1",
+		AssetOfflineJS:       "/assets/offline.js?v=1",
+		AssetOfflineSiteJS:   "/assets/offline-site.js?v=1",
+		AssetOfflineSearchJS: "/assets/offline-search.js?v=1",
+		AdminCSS:             "/assets/admin.css?v=1", AdminJS: "/assets/admin.js?v=1", AssetVersion: "1",
 	}
 	book := &model.Book{ID: 1, Slug: "matthew", Name: "玛窦福音", Testament: "新约", Category: "福音", OrderIndex: 47, ChapterCount: 28}
 	prev := &model.NavTarget{BookID: 1, BookSlug: "matthew", BookName: "玛窦福音", Chapter: 1}
@@ -83,6 +85,9 @@ func TestSiteInlineCriticalAssets(t *testing.T) {
 	}
 	if site.AssetOfflineJS == "" {
 		t.Error("AssetOfflineJS empty")
+	}
+	if site.AssetOfflineSiteJS == "" || site.AssetOfflineSearchJS == "" {
+		t.Error("offline-site.js or offline-search.js asset URL empty")
 	}
 }
 
@@ -404,5 +409,64 @@ func TestPublicHeadSEOAndAssets(t *testing.T) {
 	}
 	if count != 4 {
 		t.Errorf("curated intros present = %d, want 4", count)
+	}
+}
+
+func TestOfflineTemplatesAndAssets(t *testing.T) {
+	r, err := render.New()
+	if err != nil {
+		t.Fatalf("render.New: %v", err)
+	}
+	site := r.Site(&config.Config{SiteURL: "https://sigao.app"})
+	offlineHTML, err := r.RenderBytes("offline.html", render.OfflinePage{
+		Site: site, Title: "离线阅读", Canonical: site.URL + "/offline/", ManifestURL: "/assets/offline-manifest-abc.json",
+	})
+	if err != nil {
+		t.Fatalf("render offline: %v", err)
+	}
+	oh := string(offlineHTML)
+	for _, want := range []string{
+		`id="offline-page"`, `data-manifest-url="/assets/offline-manifest-abc.json"`,
+		`id="offline-site-panel"`, `id="offline-site-download"`, `id="offline-site-remove"`,
+		`<script src="` + site.AssetOfflineSiteJS + `" defer></script>`,
+	} {
+		if !strings.Contains(oh, want) {
+			t.Errorf("offline.html missing %q", want)
+		}
+	}
+	if strings.Contains(oh, site.AssetOfflineSearchJS) {
+		t.Error("offline.html should not load offline-search.js")
+	}
+	// Inline CSS subset must contain both static and dynamic offline rules.
+	for _, want := range []string{".offline-book", ".offline-status.is-error", ".offline-actions .btn", ".offline-meta", ".offline-note"} {
+		if !strings.Contains(oh, want) {
+			t.Errorf("offline.html CSS subset missing %q", want)
+		}
+	}
+
+	searchHTML, err := r.RenderBytes("offline_search.html", render.OfflineSearchPage{
+		Site: site, Title: "离线搜索", Canonical: site.URL + "/offline-search/", SearchIndexURL: "/assets/offline-search-abc.json",
+	})
+	if err != nil {
+		t.Fatalf("render offline_search: %v", err)
+	}
+	sh := string(searchHTML)
+	for _, want := range []string{
+		`id="offline-search-page"`, `data-index-url="/assets/offline-search-abc.json"`,
+		`id="offline-search-form"`, `id="search-q"`, `id="search-testament"`, `id="search-book"`,
+		`id="offline-search-results"`, `name="robots" content="noindex,nofollow"`,
+		`<script src="` + site.AssetOfflineSearchJS + `" defer></script>`,
+	} {
+		if !strings.Contains(sh, want) {
+			t.Errorf("offline_search.html missing %q", want)
+		}
+	}
+	for _, want := range []string{".search-form", ".offline-search-note", ".book-hit-link", ".hit-link", ".verse-hits", ".pagination", ".empty-state"} {
+		if !strings.Contains(sh, want) {
+			t.Errorf("offline_search.html CSS subset missing %q", want)
+		}
+	}
+	if strings.Contains(oh, "offline-search.js") || strings.Contains(sh, "offline-site.js") {
+		t.Error("offline utility pages load each other's scripts")
 	}
 }

@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+{{template "site_head" .}}
+<meta name="robots" content="noindex,nofollow">
+<link rel="canonical" href="{{.Canonical}}">
+</head>
+<body class="page-search">
+{{template "site_header" .}}
+<main id="offline-search-page" class="search-main" data-index-url="{{.SearchIndexURL}}">
+  <div class="container">
+    <div class="search-page">
+      <header class="page-head">
+        <h1>搜索圣经</h1>
+        <p class="page-desc">输入书卷名或经文关键词，查找相关书卷与经文。</p>
+      </header>
+      <p class="offline-search-note">使用已下载的思高圣经全站索引在本机搜索，查询不会发送到网络。</p>
+      <form id="offline-search-form" class="search-form" action="/search" method="get" role="search">
+        <div class="search-row">
+          <label class="sr-only" for="search-q">搜索书卷或经文</label>
+          <input id="search-q" type="search" name="q" placeholder="例如：创世纪、宽恕、爱人如己" autocomplete="off" enterkeyhint="search">
+          <button type="submit" class="btn btn-primary">搜索</button>
+        </div>
+        <div class="search-filters">
+          <label for="search-testament">约别</label>
+          <select id="search-testament" name="testament">
+            <option value="">全部</option>
+            <option value="旧约">旧约</option>
+            <option value="新约">新约</option>
+          </select>
+          <label for="search-book">书卷</label>
+          <select id="search-book" name="book">
+            <option value="">全部书卷</option>
+          </select>
+          <button type="submit" class="btn btn-ghost btn-sm">应用筛选</button>
+          <a id="offline-search-reset" class="btn btn-ghost btn-sm" href="/search" hidden>重置</a>
+        </div>
+      </form>
+      <div id="offline-search-results">
+        <div class="empty-state">
+          <p class="empty-title">正在加载离线搜索索引…</p>
+          <p>首次打开需载入全站思高经文索引。</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+<script src="{{.Site.AssetOfflineSearchJS}}" defer></script>
+</body>
+</html>

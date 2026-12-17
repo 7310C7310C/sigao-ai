@@ -44,10 +44,11 @@
         <button type="submit" class="btn btn-ghost btn-sm">搜索本卷</button>
       </form>
 
-      <section class="offline-book" id="offline-book" hidden aria-labelledby="offline-title">
+      <section class="offline-book" id="offline-book" hidden aria-labelledby="offline-title" data-offline-site-url="/offline/" data-offline-site-script="{{.Site.AssetOfflineSiteJS}}">
         <div class="offline-book-copy">
           <h2 id="offline-title" class="offline-title">离线阅读</h2>
           <p id="offline-status" class="offline-status" role="status" aria-live="polite">下载本卷后，无网络也可阅读。</p>
+          <p class="offline-site-link"><a href="/offline/">全站离线包与本地搜索</a></p>
         </div>
         <div class="offline-actions">
           <button type="button" id="offline-download" class="btn btn-ghost btn-sm">离线下载本卷</button>

@@ -2,6 +2,7 @@ package site_test
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -169,6 +170,10 @@ func TestBuilderBuildAndRepublish(t *testing.T) {
 		"sitemap.xml",
 		"sw.js",
 		"bookmarks/index.html",
+		"offline/index.html",
+		"offline/index.html.gz",
+		"offline-search/index.html",
+		"offline-search/index.html.gz",
 	} {
 		mustExistBuildFile(t, filepath.Join(currentDir, filepath.FromSlash(rel)))
 	}
@@ -194,6 +199,100 @@ func TestBuilderBuildAndRepublish(t *testing.T) {
 		t.Fatalf("stat chapter dir mode: %v", err)
 	} else if fi.Mode().Perm() != 0o755 {
 		t.Errorf("chapter dir mode = %o, want 755", fi.Mode().Perm())
+	}
+	// Offline manifest and local search index are content-addressed, compressed,
+	// and include the public pages plus the two offline utility pages.
+	indexNames, err := filepath.Glob(filepath.Join(currentDir, "assets", "offline-search-*.json"))
+	if err != nil || len(indexNames) != 1 {
+		t.Fatalf("offline search index files = %v, err=%v", indexNames, err)
+	}
+	mustExistBuildFile(t, indexNames[0]+".gz")
+	indexBytes, err := os.ReadFile(indexNames[0])
+	if err != nil {
+		t.Fatalf("read offline search index: %v", err)
+	}
+	var searchIdx struct {
+		Version    int               `json:"v"`
+		Books      [][4]string       `json:"books"`
+		Verses     [][5]any          `json:"verses"`
+		T2SChars   map[string]string `json:"t2sC"`
+		T2SPhrases map[string]string `json:"t2sP"`
+	}
+	if err := json.Unmarshal(indexBytes, &searchIdx); err != nil {
+		t.Fatalf("decode offline search index: %v", err)
+	}
+	if searchIdx.Version != 1 || len(searchIdx.Books) != 2 || len(searchIdx.Verses) != 3 {
+		t.Errorf("offline search index shape: v=%d books=%d verses=%d", searchIdx.Version, len(searchIdx.Books), len(searchIdx.Verses))
+	}
+	if len(searchIdx.T2SChars) == 0 || len(searchIdx.T2SPhrases) == 0 {
+		t.Error("offline search index missing t2s dictionaries")
+	}
+	if !strings.Contains(string(indexBytes), "alert(1)") {
+		t.Error("offline search index missing fixture verse text")
+	}
+	manifestNames, err := filepath.Glob(filepath.Join(currentDir, "assets", "offline-manifest-*.json"))
+	if err != nil || len(manifestNames) != 1 {
+		t.Fatalf("offline manifest files = %v, err=%v", manifestNames, err)
+	}
+	mustExistBuildFile(t, manifestNames[0]+".gz")
+	var manifest struct {
+		Release     string   `json:"release"`
+		SearchIndex string   `json:"searchIndex"`
+		Assets      []string `json:"assets"`
+		Pages       []string `json:"pages"`
+	}
+	manifestBytes, err := os.ReadFile(manifestNames[0])
+	if err != nil {
+		t.Fatalf("read offline manifest: %v", err)
+	}
+	if err := json.Unmarshal(manifestBytes, &manifest); err != nil {
+		t.Fatalf("decode offline manifest: %v", err)
+	}
+	wantIndexURL := "/assets/" + filepath.Base(indexNames[0])
+	if manifest.SearchIndex != wantIndexURL || manifest.Release != res.Release {
+		t.Errorf("manifest index/release = %q/%q, want %q/%q", manifest.SearchIndex, manifest.Release, wantIndexURL, res.Release)
+	}
+	pageSet := map[string]bool{}
+	for _, p := range manifest.Pages {
+		pageSet[p] = true
+	}
+	for _, want := range []string{"/", "/recent/", "/bookmarks/", "/book/genesis/", "/book/genesis/1/", "/book/matthew/", "/book/matthew/1/", "/offline/", "/offline-search/"} {
+		if !pageSet[want] {
+			t.Errorf("offline manifest pages missing %q", want)
+		}
+	}
+	if len(manifest.Pages) != 9 {
+		t.Errorf("offline manifest pages = %d, want 9", len(manifest.Pages))
+	}
+	assetSet := map[string]bool{}
+	for _, a := range manifest.Assets {
+		assetSet[a] = true
+	}
+	for _, suffix := range []string{"/assets/app.js?", "/assets/offline.js?", "/assets/offline-site.js?", "/assets/offline-search.js?", "/assets/favicon.svg?", "/assets/manifest.webmanifest?"} {
+		found := false
+		for a := range assetSet {
+			if strings.HasPrefix(a, suffix) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("offline manifest assets missing prefix %q", suffix)
+		}
+	}
+	offlineHTML := readBuildTestFile(t, filepath.Join(currentDir, "offline", "index.html"))
+	if !strings.Contains(offlineHTML, "/assets/offline-manifest-") || !strings.Contains(offlineHTML, "offline-site.js") {
+		t.Error("offline page missing manifest URL or offline-site.js")
+	}
+	if strings.Contains(offlineHTML, "{{") {
+		t.Error("offline page contains unrendered template action")
+	}
+	offlineSearchHTML := readBuildTestFile(t, filepath.Join(currentDir, "offline-search", "index.html"))
+	if !strings.Contains(offlineSearchHTML, "/assets/offline-search-") || !strings.Contains(offlineSearchHTML, "offline-search.js") {
+		t.Error("offline search page missing index URL or offline-search.js")
+	}
+	if strings.Contains(readBuildTestFile(t, filepath.Join(currentDir, "sitemap.xml")), "/offline") {
+		t.Error("sitemap should not include offline utility pages")
 	}
 	chapterHTML := readBuildTestFile(t, filepath.Join(currentDir, "book", "genesis", "1", "index.html"))
 	if strings.Contains(chapterHTML, "<script>alert(1)</script>") {

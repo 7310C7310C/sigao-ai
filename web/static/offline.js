@@ -3,7 +3,9 @@
   var OFFLINE_BOOKS_KEY = 'sigao.offline.books.v1';
   var OFFLINE_CACHE = 'sigao-offline-v1';
   var PAGES_CACHE = 'sigao-pages-v1';
+  var SITE_CACHE = 'sigao-site-v1';
   var ASSETS_CACHE = 'sigao-assets-v1';
+  var SITE_KEY = 'sigao.offline.site.v1';
 
   function toArray(list) {
     return Array.prototype.slice.call(list || []);
@@ -58,6 +60,7 @@
     var state = 'idle';
     var progress = { done: 0, total: chapterURLs.length };
     var downloaded = false;
+    var siteIncluded = false;
     var lastError = '';
     var refreshSeq = 0;
 
@@ -71,6 +74,18 @@
     function getBooks() {
       var books = readJSON(OFFLINE_BOOKS_KEY, {});
       return books && typeof books === 'object' ? books : {};
+    }
+    function siteIncludesBook() {
+      var site = readJSON(SITE_KEY, null);
+      if (!site || typeof site !== 'object' || !site.pages) return Promise.resolve(false);
+      return caches.open(SITE_CACHE).then(function (cache) {
+        return Promise.all([
+          cache.keys(),
+          cache.match(pageURL, { ignoreSearch: true })
+        ]).then(function (result) {
+          return !!result[1] && result[0].length >= site.pages;
+        });
+      }).catch(function () { return false; });
     }
     function setStatus(text, isError) {
       statusEl.textContent = text;
@@ -106,6 +121,12 @@
         downloadBtn.disabled = !online;
         removeBtn.hidden = false;
         removeBtn.disabled = false;
+        return;
+      }
+      if (siteIncluded) {
+        setStatus('已包含在全站离线包中 · 可离线阅读', false);
+        downloadBtn.hidden = true;
+        removeBtn.hidden = true;
         return;
       }
       if (!online) {
@@ -152,10 +173,13 @@
     function refresh() {
       if (state !== 'idle') return Promise.resolve();
       var seq = ++refreshSeq;
-      return caches.open(OFFLINE_CACHE).then(function (cache) {
-        return countBookPages(cache);
-      }).then(function (count) {
+      return Promise.all([
+        caches.open(OFFLINE_CACHE).then(countBookPages),
+        siteIncludesBook()
+      ]).then(function (result) {
         if (seq !== refreshSeq || state !== 'idle') return;
+        var count = result[0];
+        siteIncluded = result[1];
         var books = getBooks();
         if (count >= expectedPages) {
           downloaded = true;
@@ -217,8 +241,9 @@
         var rel = (el.getAttribute('rel') || '').toLowerCase();
         if (rel === 'manifest' || rel === 'icon' || rel === 'apple-touch-icon') addAsset(el.getAttribute('href'));
       });
+      addAsset(section.getAttribute('data-offline-site-script'));
       return caches.open(OFFLINE_CACHE).then(function (cache) {
-        return Promise.all(['/', '/bookmarks/', '/recent/'].map(function (path) {
+        return Promise.all(['/', '/bookmarks/', '/recent/', '/offline/'].map(function (path) {
           var url = location.origin + path;
           return fetch(url, { credentials: 'same-origin', cache: 'no-store' }).then(function (res) {
             if (!res || !res.ok) return;

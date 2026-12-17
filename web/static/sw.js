@@ -5,15 +5,16 @@
   // books survive app.js/CSS/SW version changes. Asset URLs carry ?v= hashes.
   var OFFLINE = 'sigao-offline-v1';
   var PAGES = 'sigao-pages-v1';
+  var SITE = 'sigao-site-v1';
   var ASSETS = 'sigao-assets-v1';
-  var KEEP = [OFFLINE, PAGES, ASSETS];
+  var KEEP = [OFFLINE, PAGES, SITE, ASSETS];
   var CACHE_PREFIX = 'sigao-';
   var MAX_RUNTIME_PAGES = 80;
 
   function offlinePage() {
     var html = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>离线 · 思高小助手</title>' +
       '<style>html{background:#f8f2ea;color:#2a2220;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:1.5rem;box-sizing:border-box}.box{max-width:26rem;text-align:center}h1{font-family:"Songti SC","Noto Serif CJK SC",serif;font-size:1.6rem;margin:0 0 .7rem}p{line-height:1.8;color:#554741}a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;margin:1rem .25rem 0;padding:.5rem 1.1rem;border:1px solid #dccdbf;border-radius:10px;color:#7c1f2d;text-decoration:none}</style></head>' +
-      '<body><div class="box"><h1>当前离线</h1><p>此页面尚未缓存或离线下载。已离线下载的书卷可从首页、我的收藏或最近阅读打开；搜索、AI 读经辅助需要联网。</p><div><a href="/">返回首页</a><a href="/bookmarks/">我的收藏</a></div></div></body></html>';
+      '<body><div class="box"><h1>当前离线</h1><p>此页面尚未缓存或离线下载。已离线下载的书卷或全站离线包可从首页、我的收藏或最近阅读打开；本地搜索需先下载全站离线包，AI 读经辅助需要联网。</p><div><a href="/">返回首页</a><a href="/bookmarks/">我的收藏</a></div></div></body></html>';
     return new Response(html, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
   }
 
@@ -41,7 +42,22 @@
       return caches.open(OFFLINE).then(function (cache) {
         return matchPage(cache, req, url);
       });
+    }).then(function (hit) {
+      if (hit) return hit;
+      return caches.open(SITE).then(function (cache) {
+        return matchPage(cache, req, url);
+      });
     });
+  }
+
+  function findSearchShell() {
+    return caches.open(SITE).then(function (cache) {
+      return cache.match(new Request(self.location.origin + '/offline-search/'), { ignoreSearch: true });
+    });
+  }
+
+  function isSearchPath(path) {
+    return path === '/search' || path.indexOf('/search/') === 0;
   }
 
   self.addEventListener('install', function () {
@@ -90,7 +106,7 @@
     if (req.mode === 'navigate') {
       event.respondWith(
         fetch(req).then(function (res) {
-          if (path !== '/search' && res && res.status === 200 && res.type === 'basic') {
+          if (!isSearchPath(path) && res && res.status === 200 && res.type === 'basic') {
             var copy = res.clone();
             var saving = caches.open(PAGES).then(function (cache) {
               return cache.put(req, copy).then(function () {
@@ -101,7 +117,28 @@
           }
           return res;
         }).catch(function () {
-          if (path === '/search') return offlinePage();
+          if (isSearchPath(path)) {
+            return findSearchShell().then(function (hit) {
+              return hit || offlinePage();
+            });
+          }
+          if (path === '/offline/' || path === '/offline') {
+            return caches.open(PAGES).then(function (cache) {
+              return matchPage(cache, req, url);
+            }).then(function (hit) {
+              if (hit) return hit;
+              return caches.open(SITE).then(function (cache) {
+                return matchPage(cache, req, url);
+              });
+            }).then(function (hit) {
+              if (hit) return hit;
+              return caches.open(OFFLINE).then(function (cache) {
+                return matchPage(cache, req, url);
+              });
+            }).then(function (hit) {
+              return hit || offlinePage();
+            });
+          }
           return findCachedPage(req, url).then(function (hit) {
             return hit || offlinePage();
           });

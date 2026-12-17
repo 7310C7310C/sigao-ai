@@ -9,21 +9,23 @@ import (
 
 // Site holds global site metadata and versioned asset URLs.
 type Site struct {
-	Title          string
-	Description    string
-	URL            string
-	AssetCSS       string
-	AssetJS        string
-	AssetAIJS      string
-	AssetOfflineJS string
-	AssetBootJS    string
-	AdminCSS       string
-	AdminJS        string
-	AssetVersion   string
-	InlineCSS      template.CSS
-	BootInline     template.JS
-	BootHash       string
-	CSP            string
+	Title                string
+	Description          string
+	URL                  string
+	AssetCSS             string
+	AssetJS              string
+	AssetAIJS            string
+	AssetOfflineJS       string
+	AssetOfflineSiteJS   string
+	AssetOfflineSearchJS string
+	AssetBootJS          string
+	AdminCSS             string
+	AdminJS              string
+	AssetVersion         string
+	InlineCSS            template.CSS
+	BootInline           template.JS
+	BootHash             string
+	CSP                  string
 }
 
 // BookGroup is a category group inside a testament.
@@ -101,6 +103,22 @@ type BookmarksPage struct {
 	Site      Site
 	Title     string
 	Canonical string
+}
+
+// OfflinePage is the data for templates/offline.html.
+type OfflinePage struct {
+	Site        Site
+	Title       string
+	Canonical   string
+	ManifestURL string
+}
+
+// OfflineSearchPage is the data for templates/offline_search.html.
+type OfflineSearchPage struct {
+	Site           Site
+	Title          string
+	Canonical      string
+	SearchIndexURL string
 }
 
 // BookOption is a selectable book in search/admin filter controls.

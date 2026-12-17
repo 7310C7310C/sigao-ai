@@ -86,6 +86,21 @@ func loadPhrases() {
 	}
 }
 
+// Dictionaries returns copies of the OpenCC Traditional-to-Simplified
+// character and phrase maps. Callers may read the returned maps without
+// mutating the converter used by the server.
+func Dictionaries() (chars map[string]string, phrases map[string]string) {
+	chars = make(map[string]string, len(charMap))
+	for k, v := range charMap {
+		chars[string(k)] = v
+	}
+	phrases = make(map[string]string, len(phraseMap))
+	for k, v := range phraseMap {
+		phrases[k] = v
+	}
+	return chars, phrases
+}
+
 // Convert returns s with Traditional Chinese characters/phrases converted to
 // Simplified Chinese. Unknown characters are preserved unchanged.
 func Convert(s string) string {

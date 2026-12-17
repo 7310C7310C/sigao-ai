@@ -36,8 +36,15 @@ var dynamicPageClasses = map[string][]string{
 	"home.html":      {"reading-card-link", "reading-kicker", "reading-title"},
 	"chapter.html":   {"note", "ref", "ai-refs", "verse-bookmark", "is-bookmarked", "has-bookmark"},
 	"book.html":      {"is-error"},
+	"offline.html":   {"is-error"},
 	"recent.html":    {"recent-list", "recent-item", "recent-title", "recent-time", "recent-empty"},
 	"bookmarks.html": {"bookmarks-list", "bookmark-item", "bookmark-main", "bookmark-link", "bookmark-cite", "bookmark-text", "bookmark-meta", "bookmark-remove", "recent-empty"},
+	"offline_search.html": {
+		"book-hits", "book-hit", "book-hit-link", "book-hit-name", "book-hit-meta",
+		"result-section", "section-title", "verse-hits", "search-hit",
+		"hit-link", "hit-cite", "hit-text", "search-summary", "pagination",
+		"page-info", "btn", "btn-ghost", "disabled", "empty-state", "empty-title", "muted",
+	},
 }
 
 func newCSSAsset(css []byte) *cssAsset {

@@ -30,3 +30,14 @@ func TestConvertPhrase(t *testing.T) {
 		t.Errorf("phrase conversion = %q", got)
 	}
 }
+
+func TestDictionariesReturnsCopies(t *testing.T) {
+	chars, phrases := Dictionaries()
+	if chars["傳"] != "传" || len(phrases) == 0 {
+		t.Fatalf("unexpected dictionaries: 傳=%q phrases=%d", chars["傳"], len(phrases))
+	}
+	chars["傳"] = "x"
+	if got := Convert("傳"); got != "传" {
+		t.Errorf("Dictionaries mutation leaked into converter: %q", got)
+	}
+}

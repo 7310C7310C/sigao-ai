@@ -44,6 +44,12 @@ code=$(curl -sS -o /tmp/sigao_robots.txt -w '%{http_code}' --max-time 10 "$BASE/
 code=$(curl -sS -o /tmp/sigao_sw.js -w '%{http_code}' --max-time 10 "$BASE/sw.js" || true)
 [ "$code" = "200" ] && grep -q "sigao-offline-v1" /tmp/sigao_sw.js && ok "service worker" || bad "service worker ($code)"
 
+code=$(curl -sS -o /tmp/sigao_offline.html -w '%{http_code}' --max-time 10 "$BASE/offline/" || true)
+[ "$code" = "200" ] && grep -q 'id="offline-site-panel"' /tmp/sigao_offline.html && grep -q '/assets/offline-manifest-' /tmp/sigao_offline.html && ok "offline page" || bad "offline page ($code)"
+
+code=$(curl -sS -o /tmp/sigao_offline_search.html -w '%{http_code}' --max-time 10 "$BASE/offline-search/" || true)
+[ "$code" = "200" ] && grep -q 'id="offline-search-form"' /tmp/sigao_offline_search.html && grep -q '/assets/offline-search-' /tmp/sigao_offline_search.html && ok "offline search page" || bad "offline search page ($code)"
+
 code=$(curl -sS -o /tmp/sigao_book_intro.html -w '%{http_code}' --max-time 10 "$BASE/book/genesis/" || true)
 [ "$code" = "200" ] && grep -q '本卷导读' /tmp/sigao_book_intro.html && ok "book intro" || bad "book intro ($code)"
 

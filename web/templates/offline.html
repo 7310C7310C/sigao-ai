@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+{{template "site_head" .}}
+<link rel="canonical" href="{{.Canonical}}">
+</head>
+<body class="page-offline">
+{{template "site_header" .}}
+<main id="offline-page" class="offline-main" data-manifest-url="{{.ManifestURL}}">
+  <div class="container">
+    <div class="offline-page">
+      <nav class="breadcrumb" aria-label="面包屑">
+        <a href="/">首页</a>
+        <span class="crumb-sep" aria-hidden="true">/</span>
+        <span aria-current="page">离线阅读</span>
+      </nav>
+
+      <header class="page-head">
+        <h1>离线阅读</h1>
+        <p class="page-desc">下载全站离线包后，无网络也可阅读全部经文，并使用本地全文搜索。</p>
+      </header>
+
+      <section class="offline-book" id="offline-site-panel" hidden aria-labelledby="offline-site-title">
+        <div class="offline-book-copy">
+          <h2 id="offline-site-title" class="offline-title">全站离线包</h2>
+          <p id="offline-site-status" class="offline-status" role="status" aria-live="polite">正在检查离线包状态…</p>
+          <p id="offline-site-meta" class="offline-meta"></p>
+        </div>
+        <div class="offline-actions">
+          <button type="button" id="offline-site-download" class="btn btn-primary">下载全站离线包</button>
+          <button type="button" id="offline-site-cancel" class="btn btn-ghost" hidden>取消</button>
+          <button type="button" id="offline-site-remove" class="btn btn-ghost" hidden>删除全站离线包</button>
+        </div>
+      </section>
+
+      <section class="offline-book" aria-labelledby="offline-books-title">
+        <div class="offline-book-copy">
+          <h2 id="offline-books-title" class="offline-title">按书卷下载</h2>
+          <p id="offline-books-summary" class="offline-status">尚未按卷下载。</p>
+          <p class="offline-meta">只想离线个别书卷？请在书卷目录页点击「离线下载本卷」。</p>
+        </div>
+        <div class="offline-actions">
+          <a class="btn btn-ghost" href="/">浏览书卷</a>
+        </div>
+      </section>
+
+      <p class="offline-note">全站离线包包含 73 卷书卷目录、全部章节页、首页、我的收藏、最近阅读及本地搜索索引；下载后约占用 45–50MB 本地存储，可在断网时阅读和搜索。AI 读经辅助仍需联网。</p>
+    </div>
+  </div>
+</main>
+<script src="{{.Site.AssetOfflineSiteJS}}" defer></script>
+</body>
+</html>
