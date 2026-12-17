@@ -2,6 +2,7 @@
   'use strict';
   var OFFLINE_BOOKS_KEY = 'sigao.offline.books.v1';
   var OFFLINE_CACHE = 'sigao-offline-v1';
+  var PAGES_CACHE = 'sigao-pages-v1';
   var ASSETS_CACHE = 'sigao-assets-v1';
 
   function toArray(list) {
@@ -55,7 +56,7 @@
     if (!chapterURLs.length) return;
     var expectedPages = chapterURLs.length + 1;
     var state = 'idle';
-    var progress = { done: 0, total: expectedPages };
+    var progress = { done: 0, total: chapterURLs.length };
     var downloaded = false;
     var lastError = '';
     var refreshSeq = 0;
@@ -95,7 +96,7 @@
       if (downloaded) {
         var meta = getBooks()[slug];
         var version = currentVersion();
-        var mismatch = !!(version && (!meta || typeof meta !== 'object' || !meta.version || meta.version !== version));
+        var mismatch = !!(version && meta && typeof meta === 'object' && meta.version && meta.version !== version);
         var text = '已离线 · ' + chapterURLs.length + ' 章';
         if (mismatch) text += ' · 有新版本可更新';
         if (lastError) text = lastError + ' ' + text;
@@ -132,8 +133,8 @@
         return count;
       });
     }
-    function clearBookPages() {
-      return caches.open(OFFLINE_CACHE).then(function (cache) {
+    function clearBookPagesFrom(cacheName) {
+      return caches.open(cacheName).then(function (cache) {
         return cache.keys().then(function (keys) {
           var jobs = [];
           keys.forEach(function (req) {
@@ -145,6 +146,9 @@
         });
       });
     }
+    function clearBookPages() {
+      return clearBookPagesFrom(OFFLINE_CACHE);
+    }
     function refresh() {
       if (state !== 'idle') return Promise.resolve();
       var seq = ++refreshSeq;
@@ -155,10 +159,6 @@
         var books = getBooks();
         if (count >= expectedPages) {
           downloaded = true;
-          if (!books[slug] || typeof books[slug] !== 'object') {
-            books[slug] = { name: bookName, chapters: chapterURLs.length, version: '', updatedAt: 0 };
-            writeJSON(OFFLINE_BOOKS_KEY, books);
-          }
           render();
           return;
         }
@@ -243,7 +243,7 @@
       if (state !== 'idle' || !isOnline()) return;
       var wasDownloaded = downloaded;
       state = 'downloading';
-      progress = { done: 0, total: expectedPages };
+      progress = { done: 0, total: chapterURLs.length };
       lastError = '';
       render();
       var urls = [pageURL].concat(chapterURLs);
@@ -254,8 +254,10 @@
             var type = res.headers.get('content-type') || '';
             if (type.indexOf('text/html') === -1) throw new Error('bad content type');
             return cache.put(url, res).then(function () {
-              progress.done += 1;
-              render();
+              if (url !== pageURL) {
+                progress.done += 1;
+                render();
+              }
             });
           });
         });
@@ -293,7 +295,7 @@
       state = 'removing';
       lastError = '';
       render();
-      clearBookPages().then(function () {
+      Promise.all([clearBookPages(), clearBookPagesFrom(PAGES_CACHE)]).then(function () {
         var books = getBooks();
         if (books[slug]) {
           delete books[slug];
