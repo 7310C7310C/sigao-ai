@@ -512,7 +512,7 @@ func (w *writer) write(rel string, content []byte, compress bool) error {
 	}
 	if compress {
 		var buf bytes.Buffer
-		zw, _ := gzip.NewWriterLevel(&buf, gzip.DefaultCompression)
+		zw, _ := gzip.NewWriterLevel(&buf, gzip.BestCompression)
 		if _, err := zw.Write(content); err != nil {
 			return err
 		}

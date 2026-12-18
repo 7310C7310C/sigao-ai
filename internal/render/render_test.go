@@ -514,3 +514,38 @@ func TestOfflineTemplatesAndAssets(t *testing.T) {
 		t.Error("offline utility pages load each other's scripts")
 	}
 }
+
+func TestRecentBookmarksStaticEmptyStates(t *testing.T) {
+	r, err := render.New()
+	if err != nil {
+		t.Fatalf("render.New: %v", err)
+	}
+	site := r.Site(&config.Config{SiteURL: "https://sigao.app"})
+	cases := map[string]struct {
+		tmpl string
+		data any
+		want []string
+	}{
+		"recent": {
+			tmpl: "recent.html",
+			data: render.RecentPage{Site: site, Title: "最近阅读", Canonical: site.URL + "/recent/"},
+			want: []string{`<p class="muted recent-empty">暂无阅读记录，去首页开始阅读吧。</p>`, `需要启用 JavaScript 显示本地阅读记录。`},
+		},
+		"bookmarks": {
+			tmpl: "bookmarks.html",
+			data: render.BookmarksPage{Site: site, Title: "我的收藏", Canonical: site.URL + "/bookmarks/"},
+			want: []string{`<p class="muted recent-empty">暂无收藏，长按或点击经文即可收藏。</p>`, `需要启用 JavaScript 显示本地收藏的经文。`},
+		},
+	}
+	for name, tc := range cases {
+		out, err := r.RenderBytes(tc.tmpl, tc.data)
+		if err != nil {
+			t.Fatalf("render %s: %v", name, err)
+		}
+		for _, want := range tc.want {
+			if !strings.Contains(string(out), want) {
+				t.Errorf("%s missing %q", name, want)
+			}
+		}
+	}
+}

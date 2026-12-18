@@ -445,15 +445,18 @@
 
     function render() {
       var items = getHistory();
-      while (list.firstChild) list.removeChild(list.firstChild);
       if (!items.length) {
-        var p = document.createElement('p');
-        p.className = 'muted recent-empty';
-        p.textContent = '暂无阅读记录，去首页开始阅读吧。';
-        list.appendChild(p);
+        if (!list.querySelector('.recent-empty')) {
+          while (list.firstChild) list.removeChild(list.firstChild);
+          var p = document.createElement('p');
+          p.className = 'muted recent-empty';
+          p.textContent = '暂无阅读记录，去首页开始阅读吧。';
+          list.appendChild(p);
+        }
         if (clearBtn) clearBtn.hidden = true;
         return;
       }
+      while (list.firstChild) list.removeChild(list.firstChild);
       if (clearBtn) clearBtn.hidden = false;
       var ul = document.createElement('ul');
       ul.className = 'recent-list';
@@ -871,15 +874,18 @@
     var clearBtn = document.getElementById('bookmarks-clear');
     function render() {
       var items = getBookmarks();
-      while (list.firstChild) list.removeChild(list.firstChild);
       if (!items.length) {
-        var p = document.createElement('p');
-        p.className = 'muted recent-empty';
-        p.textContent = '暂无收藏，长按或点击经文即可收藏。';
-        list.appendChild(p);
+        if (!list.querySelector('.recent-empty')) {
+          while (list.firstChild) list.removeChild(list.firstChild);
+          var p = document.createElement('p');
+          p.className = 'muted recent-empty';
+          p.textContent = '暂无收藏，长按或点击经文即可收藏。';
+          list.appendChild(p);
+        }
         if (clearBtn) clearBtn.hidden = true;
         return;
       }
+      while (list.firstChild) list.removeChild(list.firstChild);
       if (clearBtn) clearBtn.hidden = false;
       items.forEach(function (item) {
         var card = document.createElement('article');
