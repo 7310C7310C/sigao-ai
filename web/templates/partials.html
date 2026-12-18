@@ -1,8 +1,10 @@
 {{define "site_head"}}
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#f8f2ea">
-<style>html{background:#f8f2ea}html[data-theme="dark"]{background:#121212}</style>
+<meta name="theme-color" content="#f8f2ea" data-sigao-theme>
+<meta name="color-scheme" content="light" data-sigao-theme>
+<style>html{background:#f8f2ea;color-scheme:light}html[data-theme="dark"]{background:#121212;color-scheme:dark}</style>
+<script>{{.Site.BootInline}}</script>
 <meta name="description" content="{{.Site.Description}}">
 <title>{{.Title}}</title>
 <meta property="og:title" content="{{.Title}}">
@@ -19,7 +21,6 @@
 <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg?v={{.Site.AssetVersion}}">
 <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png?v={{.Site.AssetVersion}}">
 <link rel="manifest" href="/assets/manifest.webmanifest?v={{.Site.AssetVersion}}">
-<script>{{.Site.BootInline}}</script>
 <script src="{{.Site.AssetJS}}" defer></script>
 <style>{{.Site.InlineCSS}}</style>
 {{end}}

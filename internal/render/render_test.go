@@ -80,6 +80,11 @@ func TestSiteInlineCriticalAssets(t *testing.T) {
 	if !strings.Contains(string(site.BootInline), "sigao.theme") {
 		t.Error("BootInline does not include theme bootstrap")
 	}
+	for _, want := range []string{`meta[name="theme-color"][data-sigao-theme]`, `meta[name="color-scheme"][data-sigao-theme]`, "#121212"} {
+		if !strings.Contains(string(site.BootInline), want) {
+			t.Errorf("BootInline missing %q", want)
+		}
+	}
 	if site.AssetAIJS == "" {
 		t.Error("AssetAIJS empty")
 	}
@@ -393,10 +398,19 @@ func TestPublicHeadSEOAndAssets(t *testing.T) {
 		if strings.Contains(s, `name="robots" content="noindex`) {
 			t.Errorf("%s: public page still has noindex meta", name)
 		}
-		for _, want := range []string{`rel="manifest"`, `property="og:title"`, `property="og:image"`, `name="sw-version"`} {
+		for _, want := range []string{`rel="manifest"`, `property="og:title"`, `property="og:image"`, `name="sw-version"`, `name="theme-color" content="#f8f2ea" data-sigao-theme`, `name="color-scheme" content="light" data-sigao-theme`, `html[data-theme="dark"]{background:#121212;color-scheme:dark}`} {
 			if !strings.Contains(s, want) {
 				t.Errorf("%s: missing %q", name, want)
 			}
+		}
+		if strings.Contains(s, `<meta name="theme-color" content="#f8f2ea">`) {
+			t.Errorf("%s: unmarked light theme-color meta", name)
+		}
+		boot := `<script>` + string(site.BootInline) + `</script>`
+		bootPos := strings.Index(s, boot)
+		descPos := strings.Index(s, `<meta name="description"`)
+		if bootPos < 0 || descPos < 0 || bootPos > descPos {
+			t.Errorf("%s: theme bootstrap not placed before description meta (boot=%d desc=%d)", name, bootPos, descPos)
 		}
 	}
 	// Bookmark page and book intro content.
@@ -418,6 +432,9 @@ func TestPublicHeadSEOAndAssets(t *testing.T) {
 	adminHTML, _ := r.RenderBytes("admin_login.html", render.AdminLoginPage{Site: site, Title: "登录", CSRF: "tok"})
 	if !strings.Contains(string(adminHTML), `name="robots" content="noindex,nofollow"`) {
 		t.Error("admin login page lost noindex meta")
+	}
+	if !strings.Contains(string(adminHTML), `<meta name="theme-color" content="#7c1f2d">`) || strings.Contains(string(adminHTML), `data-sigao-theme`) {
+		t.Error("admin login theme-color should stay static and unmarked")
 	}
 	_ = base
 	if render.BookIntroFor("does-not-exist") != nil {

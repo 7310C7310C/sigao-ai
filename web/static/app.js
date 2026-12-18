@@ -165,8 +165,10 @@
         btn.classList.toggle('is-active', active);
         btn.setAttribute('aria-pressed', active ? 'true' : 'false');
       });
-      var meta = document.querySelector('meta[name="theme-color"]');
+      var meta = document.querySelector('meta[name="theme-color"][data-sigao-theme]');
       if (meta) meta.setAttribute('content', resolved === 'dark' ? '#121212' : '#f8f2ea');
+      var scheme = document.querySelector('meta[name="color-scheme"][data-sigao-theme]');
+      if (scheme) scheme.setAttribute('content', resolved);
     }
 
     applyFont(readFont());
