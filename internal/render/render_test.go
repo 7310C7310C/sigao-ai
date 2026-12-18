@@ -499,13 +499,17 @@ func TestOfflineTemplatesAndAssets(t *testing.T) {
 		`id="offline-search-page"`, `data-index-url="/assets/offline-search-abc.json"`,
 		`id="offline-search-form"`, `id="search-q"`, `id="search-testament"`, `id="search-book"`,
 		`id="offline-search-results"`, `name="robots" content="noindex,nofollow"`,
+		`<p class="empty-title">开始搜索</p>`, `请输入书卷名称或经文中的关键词`,
 		`<script src="` + site.AssetOfflineSearchJS + `" defer></script>`,
 	} {
 		if !strings.Contains(sh, want) {
 			t.Errorf("offline_search.html missing %q", want)
 		}
 	}
-	for _, want := range []string{".search-form", ".offline-search-note", ".book-hit-link", ".hit-link", ".verse-hits", ".pagination", ".empty-state"} {
+	if strings.Contains(sh, "正在加载离线搜索索引") {
+		t.Error("offline_search.html should not pre-render loading state")
+	}
+	for _, want := range []string{".search-form", ".offline-search-note", ".book-hit-link", ".hit-link", ".verse-hits", ".pagination", ".empty-state", "#offline-search-page #search-book{min-width:8.6em;}"} {
 		if !strings.Contains(sh, want) {
 			t.Errorf("offline_search.html CSS subset missing %q", want)
 		}

@@ -381,6 +381,8 @@
       });
     }
     testSel.value = testament;
+    if (resetLink) resetLink.hidden = !(testament || book);
+    if (!rawQ) return;
     loadIndex();
   }
 

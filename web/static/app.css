@@ -193,6 +193,7 @@ a.nav-btn:hover{border-color:var(--accent-text);color:var(--accent-text);}
 .search-row .btn{min-height:48px;flex:none;}
 .search-filters{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .5rem;font-size:.84rem;color:var(--muted);}
 .search-filters select{min-height:38px;padding:.2rem .5rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;font-size:.84rem;}
+#offline-search-page #search-book{min-width:8.6em;}
 .search-summary{margin:0 0 1rem;color:var(--muted);font-size:.84rem;}
 .result-section{margin:1.25rem 0 1.5rem;}
 .book-hits,.verse-hits{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.55rem;}
@@ -231,15 +232,15 @@ mark{background:var(--mark);color:inherit;padding:0 .12em;border-radius:3px;}
 .bookmark-remove{flex:none;min-height:32px;padding:.2rem .55rem;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--muted);font:inherit;font-size:.78rem;cursor:pointer;}
 .bookmark-remove:hover{color:var(--danger);border-color:var(--danger);}
 .recent-page{max-width:42rem;margin:0 auto;}
-.recent-toolbar{display:flex;justify-content:flex-end;margin:0 0 .35rem;min-height:0;}
+.recent-toolbar{display:flex;justify-content:space-between;align-items:center;gap:.5rem;margin:0 0 .35rem;}
 .recent-list{margin:.4rem 0 1.2rem;}
 ul.recent-list{list-style:none;padding:0;display:flex;flex-direction:column;gap:.55rem;}
 .recent-item a{display:flex;align-items:center;justify-content:space-between;gap:.9rem;min-height:44px;padding:.75rem .95rem;background:var(--card);border:1px solid var(--line);border-radius:12px;color:var(--ink);text-decoration:none;}
 .recent-item a:hover{border-color:var(--accent-text);}
 .recent-title{font-family:var(--serif);font-size:1.02rem;font-weight:700;line-height:1.5;}
 .recent-time{flex:none;font-size:.76rem;color:var(--muted);white-space:nowrap;}
+.recent-empty{margin:0;}
 .recent-page > .recent-list > .muted{padding:.9rem 0;}
-.recent-back{margin:1.2rem 0 0;}
 .message-page{max-width:32rem;margin:2rem auto;padding:1.5rem 1rem;text-align:center;}
 .message-code{margin:0;font-family:var(--serif);font-size:3.4rem;font-weight:700;line-height:1;color:var(--accent-text);opacity:.35;letter-spacing:.08em;}
 .message-page h1{margin:.6rem 0 .45rem;font-family:var(--serif);font-size:1.55rem;}
