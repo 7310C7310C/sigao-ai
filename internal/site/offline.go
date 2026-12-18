@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -33,15 +34,17 @@ type offlineBookBundle struct {
 }
 
 type offlineManifest struct {
-	Release      string                       `json:"release"`
-	SearchIndex  string                       `json:"searchIndex"`
-	Bundle       string                       `json:"bundle"`
-	BundleSize   int64                        `json:"bundleSize"`
-	CSP          string                       `json:"csp"`
-	Assets       []string                     `json:"assets"`
-	Pages        []string                     `json:"pages"`
-	BookVersions map[string]string            `json:"bookVersions"`
-	BookBundles  map[string]offlineBookBundle `json:"bookBundles"`
+	Release       string                       `json:"release"`
+	Version       string                       `json:"version"`
+	VersionScheme string                       `json:"versionScheme"`
+	SearchIndex   string                       `json:"searchIndex"`
+	Bundle        string                       `json:"bundle"`
+	BundleSize    int64                        `json:"bundleSize"`
+	CSP           string                       `json:"csp"`
+	Assets        []string                     `json:"assets"`
+	Pages         []string                     `json:"pages"`
+	BookVersions  map[string]string            `json:"bookVersions"`
+	BookBundles   map[string]offlineBookBundle `json:"bookBundles"`
 }
 
 type offlineBundleEntry struct {
@@ -88,17 +91,19 @@ func buildOfflineSearchIndex(books []model.Book, verses []model.SearchVerse) ([]
 	return json.Marshal(payload)
 }
 
-func buildOfflineManifest(release, searchIndexURL, bundleURL string, bundleSize int64, csp string, assets, pages []string, bookVersions map[string]string, bookBundles map[string]offlineBookBundle) ([]byte, error) {
+func buildOfflineManifest(release, version, versionScheme, searchIndexURL, bundleURL string, bundleSize int64, csp string, assets, pages []string, bookVersions map[string]string, bookBundles map[string]offlineBookBundle) ([]byte, error) {
 	return json.Marshal(offlineManifest{
-		Release:      release,
-		SearchIndex:  searchIndexURL,
-		Bundle:       bundleURL,
-		BundleSize:   bundleSize,
-		CSP:          csp,
-		Assets:       assets,
-		Pages:        pages,
-		BookVersions: bookVersions,
-		BookBundles:  bookBundles,
+		Release:       release,
+		Version:       version,
+		VersionScheme: versionScheme,
+		SearchIndex:   searchIndexURL,
+		Bundle:        bundleURL,
+		BundleSize:    bundleSize,
+		CSP:           csp,
+		Assets:        assets,
+		Pages:         pages,
+		BookVersions:  bookVersions,
+		BookBundles:   bookBundles,
 	})
 }
 
@@ -197,4 +202,25 @@ func hashBookChapter(h hash.Hash, chapter int, verses []model.Verse) {
 
 func bookContentHash(h hash.Hash) string {
 	return hex.EncodeToString(h.Sum(nil))[:12]
+}
+
+// siteContentVersion fingerprints the Bible content carried by the full-site
+// offline package: every book's content hash plus the offline search index
+// bytes. Build/UI-only changes (release name, asset versions, inline CSS,
+// layout) are intentionally excluded so they do not trigger a false "new
+// version" notice for an already downloaded full-site package.
+func siteContentVersion(bookVersions map[string]string, searchIndex []byte) string {
+	slugs := make([]string, 0, len(bookVersions))
+	for slug := range bookVersions {
+		slugs = append(slugs, slug)
+	}
+	sort.Strings(slugs)
+	h := sha256.New()
+	hashBookField(h, "sigao-site-content-v1")
+	for _, slug := range slugs {
+		hashBookField(h, slug)
+		hashBookField(h, bookVersions[slug])
+	}
+	hashBookField(h, shortContentHash(searchIndex))
+	return bookContentHash(h)
 }

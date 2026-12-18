@@ -39,3 +39,23 @@ func TestBookContentHashTracksScriptureIntroAndNotes(t *testing.T) {
 		t.Error("intro change did not change content hash")
 	}
 }
+
+func TestSiteContentVersion(t *testing.T) {
+	baseBooks := map[string]string{"genesis": "aaaaaaaaaaaa", "matthew": "bbbbbbbbbbbb"}
+	baseIndex := []byte(`{"v":1}`)
+	v1 := siteContentVersion(baseBooks, baseIndex)
+	if len(v1) != 12 {
+		t.Fatalf("version length = %d, want 12", len(v1))
+	}
+	reordered := map[string]string{"matthew": "bbbbbbbbbbbb", "genesis": "aaaaaaaaaaaa"}
+	if got := siteContentVersion(reordered, baseIndex); got != v1 {
+		t.Errorf("version changed on map order only: %q != %q", got, v1)
+	}
+	changedBook := map[string]string{"genesis": "aaaaaaaaaaab", "matthew": "bbbbbbbbbbbb"}
+	if got := siteContentVersion(changedBook, baseIndex); got == v1 {
+		t.Error("version did not change when book content version changed")
+	}
+	if got := siteContentVersion(baseBooks, []byte(`{"v":2}`)); got == v1 {
+		t.Error("version did not change when search index changed")
+	}
+}

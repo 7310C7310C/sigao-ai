@@ -54,6 +54,8 @@
     var refreshSeq = 0;
     var bookVersions = {};
     var bookOrder = [];
+    var currentSiteVersion = '';
+    var currentSiteVersionScheme = '';
     var bookBusySlug = '';
     var bookMessage = '';
     var bookMessageIsError = false;
@@ -119,6 +121,16 @@
           headers: { 'Content-Type': 'application/json' }
         }));
       });
+    }
+    function adoptSiteVersion(pointer) {
+      if (!pointer || typeof pointer !== 'object') return pointer;
+      if (pointer.versionScheme === 'site-content-v1') return pointer;
+      if (!currentSiteVersion || currentSiteVersionScheme !== 'site-content-v1') return pointer;
+      pointer.version = currentSiteVersion;
+      pointer.versionScheme = 'site-content-v1';
+      writePointer(pointer).catch(function () {});
+      if (siteMeta === pointer) writeJSON(SITE_KEY, pointer);
+      return pointer;
     }
     function clearActivePointer() {
       return caches.open(SITE_META_CACHE).then(function (cache) {
@@ -209,6 +221,8 @@
         if (!res || !res.ok) throw new Error('manifest');
         return res.json();
       }).then(function (manifest) {
+        currentSiteVersion = (manifest && typeof manifest.version === 'string' && /^[0-9a-f]{12}$/.test(manifest.version)) ? manifest.version : '';
+        currentSiteVersionScheme = (manifest && manifest.versionScheme === 'site-content-v1') ? 'site-content-v1' : '';
         if (manifest && manifest.bookVersions && typeof manifest.bookVersions === 'object') {
           bookVersions = manifest.bookVersions;
         }
@@ -220,7 +234,9 @@
           });
           bookOrder = order;
         }
+        adoptSiteVersion(siteMeta);
         renderBooksList();
+        if (swReady && siteMeta) render();
       }).catch(function () {
         renderBooksList();
       });
@@ -382,7 +398,7 @@
       cancelBtn.hidden = true;
       var meta = downloaded ? siteMeta : null;
       if (downloaded && meta) {
-        var mismatch = !!(manifestURL && meta.manifestURL && meta.manifestURL !== manifestURL);
+        var mismatch = !!(meta.versionScheme === 'site-content-v1' && meta.version && currentSiteVersionScheme === 'site-content-v1' && currentSiteVersion && meta.version !== currentSiteVersion);
         var text = '已离线全站 · ' + meta.pages + ' 页 · 本地搜索可用';
         if (mismatch) text += ' · 有新版本可更新';
         if (lastError) text = lastError + ' ' + text;
@@ -443,6 +459,7 @@
           if (complete) {
             downloaded = true;
             siteMeta = pointer;
+            adoptSiteVersion(pointer);
             writeJSON(SITE_KEY, pointer);
             render();
             return;
@@ -591,6 +608,8 @@
       if (state !== 'idle' || !isOnline()) return;
       var wasDownloaded = downloaded;
       var targetCacheName = null;
+      var manifestVersion = '';
+      var manifestVersionScheme = '';
       state = 'downloading';
       phase = 'manifest';
       progress = { done: 0, total: 0 };
@@ -609,6 +628,10 @@
             !Array.isArray(manifest.assets) || typeof manifest.searchIndex !== 'string' || !manifest.searchIndex) {
           throw new Error('manifest content');
         }
+        manifestVersion = (typeof manifest.version === 'string' && /^[0-9a-f]{12}$/.test(manifest.version)) ? manifest.version : '';
+        manifestVersionScheme = manifest.versionScheme === 'site-content-v1' ? 'site-content-v1' : '';
+        currentSiteVersion = manifestVersion;
+        currentSiteVersionScheme = manifestVersionScheme;
         targetCacheName = 'sigao-site-' + manifestToken(manifestURL) + '-' + Date.now();
         progress = { done: 0, total: manifest.pages.length };
         render();
@@ -720,6 +743,8 @@
             manifestURL: manifestURL,
             pages: manifest.pages.length,
             indexURL: manifest.searchIndex,
+            version: manifestVersion,
+            versionScheme: manifestVersionScheme,
             updatedAt: Date.now()
           };
           return writePointer(pointer).then(function () {

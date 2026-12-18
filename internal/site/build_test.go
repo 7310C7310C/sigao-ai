@@ -238,15 +238,17 @@ func TestBuilderBuildAndRepublish(t *testing.T) {
 	}
 	mustExistBuildFile(t, manifestNames[0]+".gz")
 	var manifest struct {
-		Release      string            `json:"release"`
-		SearchIndex  string            `json:"searchIndex"`
-		Bundle       string            `json:"bundle"`
-		BundleSize   int64             `json:"bundleSize"`
-		CSP          string            `json:"csp"`
-		Assets       []string          `json:"assets"`
-		Pages        []string          `json:"pages"`
-		BookVersions map[string]string `json:"bookVersions"`
-		BookBundles  map[string]struct {
+		Release       string            `json:"release"`
+		Version       string            `json:"version"`
+		VersionScheme string            `json:"versionScheme"`
+		SearchIndex   string            `json:"searchIndex"`
+		Bundle        string            `json:"bundle"`
+		BundleSize    int64             `json:"bundleSize"`
+		CSP           string            `json:"csp"`
+		Assets        []string          `json:"assets"`
+		Pages         []string          `json:"pages"`
+		BookVersions  map[string]string `json:"bookVersions"`
+		BookBundles   map[string]struct {
 			URL  string `json:"url"`
 			Size int64  `json:"size"`
 		} `json:"bookBundles"`
@@ -266,6 +268,10 @@ func TestBuilderBuildAndRepublish(t *testing.T) {
 	if len(manifest.BookVersions) != 2 || !hex12.MatchString(manifest.BookVersions["genesis"]) || !hex12.MatchString(manifest.BookVersions["matthew"]) {
 		t.Errorf("manifest bookVersions unexpected: %#v", manifest.BookVersions)
 	}
+	if manifest.VersionScheme != "site-content-v1" || !hex12.MatchString(manifest.Version) {
+		t.Errorf("manifest site content version unexpected: scheme=%q version=%q", manifest.VersionScheme, manifest.Version)
+	}
+	firstSiteVersion := manifest.Version
 	if manifest.Bundle == "" || !strings.HasPrefix(manifest.Bundle, "/assets/offline-bundle-") || !strings.Contains(manifest.CSP, "default-src 'self'") {
 		t.Errorf("manifest bundle/csp unexpected: %q / %q", manifest.Bundle, manifest.CSP)
 	}
@@ -467,6 +473,11 @@ func TestBuilderBuildAndRepublish(t *testing.T) {
 	if manifest.BookVersions["genesis"] != firstOfflineVersion {
 		t.Errorf("manifest genesis version = %q, book page version = %q", manifest.BookVersions["genesis"], firstOfflineVersion)
 	}
+	navPos := strings.Index(bookHTML, `class="book-nav"`)
+	offlinePos := strings.Index(bookHTML, `id="offline-book"`)
+	if navPos < 0 || offlinePos < 0 || offlinePos < navPos {
+		t.Errorf("offline reading section should be at page bottom after book-nav: nav=%d offline=%d", navPos, offlinePos)
+	}
 	if strings.Contains(homeHTML, "{{") {
 		t.Error("home HTML contains unrendered template action {{")
 	}
@@ -487,6 +498,24 @@ func TestBuilderBuildAndRepublish(t *testing.T) {
 	secondMatch := offlineVersionRe.FindStringSubmatch(secondBookHTML)
 	if len(secondMatch) != 2 || secondMatch[1] != firstOfflineVersion {
 		t.Errorf("book offline content version changed across identical builds: first=%q second=%v", firstOfflineVersion, secondMatch)
+	}
+	secondManifestNames, err := filepath.Glob(filepath.Join(res2.Dir, "assets", "offline-manifest-*.json"))
+	if err != nil || len(secondManifestNames) != 1 {
+		t.Fatalf("second offline manifest files = %v, err=%v", secondManifestNames, err)
+	}
+	secondManifestRaw, err := os.ReadFile(secondManifestNames[0])
+	if err != nil {
+		t.Fatalf("read second offline manifest: %v", err)
+	}
+	var secondManifest struct {
+		Version       string `json:"version"`
+		VersionScheme string `json:"versionScheme"`
+	}
+	if err := json.Unmarshal(secondManifestRaw, &secondManifest); err != nil {
+		t.Fatalf("decode second offline manifest: %v", err)
+	}
+	if secondManifest.VersionScheme != "site-content-v1" || secondManifest.Version != firstSiteVersion {
+		t.Errorf("site offline content version changed across identical builds: first=%q second=%+v", firstSiteVersion, secondManifest)
 	}
 
 	if info, err := os.Stat(firstReleaseDir); err != nil || !info.IsDir() {

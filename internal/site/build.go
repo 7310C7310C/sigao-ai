@@ -314,7 +314,8 @@ func (b *Builder) Build(ctx context.Context) (BuildResult, error) {
 		"/assets/icon-192.png?v=1",
 		"/assets/icon-512.png?v=1",
 	}
-	manifestBytes, err := buildOfflineManifest(name, searchIndexURL, bundleURL, int64(len(bundleBytes)), site.CSP, manifestAssets, manifestPages, bookVersions, bookBundles)
+	siteVersion := siteContentVersion(bookVersions, indexBytes)
+	manifestBytes, err := buildOfflineManifest(name, siteVersion, "site-content-v1", searchIndexURL, bundleURL, int64(len(bundleBytes)), site.CSP, manifestAssets, manifestPages, bookVersions, bookBundles)
 	if err != nil {
 		return BuildResult{}, fmt.Errorf("offline manifest: %w", err)
 	}
