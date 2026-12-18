@@ -28,6 +28,12 @@
     var testament = normalizeTestament(params.get('testament') || '');
     var book = trim(params.get('book') || '');
     var pageNum = positiveInt(params.get('page') || '') || 1;
+    if (rawQ && location.pathname !== '/search' && navigator.onLine !== false) {
+      // Online cold `?q=` visits use the fast server-rendered search page;
+      // offline navigation to /search (SW offline shell) keeps local search.
+      location.replace('/search' + location.search + location.hash);
+      return;
+    }
     qInput.value = rawQ;
 
     function trim(s) {
