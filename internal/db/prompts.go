@@ -46,6 +46,11 @@ func parseSeedPrompts() ([]seedPrompt, error) {
 
 const legacySystemPrompt = "你是一位精通天主教教理和思高圣经的灵修导师。"
 
+const (
+	sigaoTermsPromptKey       = "system_sigao_terms_zh"
+	sigaoTermsPromptMigration = "sigao_terms_system_prompt_v1"
+)
+
 // previousLeanSystemPrompt is the first lean prompt (239 chars) before the
 // citation instruction was added.
 const previousLeanSystemPrompt = `你是一位熟悉天主教教理与思高圣经（中国译本）的平信徒读经陪伴者。语气温和、克制、清楚，不居高临下，也不说教。
@@ -89,12 +94,10 @@ func normalizePromptText(s string) string {
 	return strings.ReplaceAll(s, "\r\n", "\n")
 }
 
-// migratePromptDefaults upgrades the original seed where the default system
-// prompt was inactive and the shared persona/rules were duplicated inside each
-// of the four function prompts, and updates the original default function
-// bodies to the current lean prompt versions. It leaves custom prompts intact,
-// preserves custom system prompts (but activates the system prompt), is
-// idempotent, and must run after seedPrompts.
+// migratePromptDefaults upgrades known legacy default prompt templates (the
+// original default system prompt and the duplicated persona in the four
+// function prompts) without changing any prompt's active state or touching
+// custom prompts. It is idempotent and must run after seedPrompts.
 func migratePromptDefaults(ctx context.Context, sqlDB *sql.DB) error {
 	seeds, err := parseSeedPrompts()
 	if err != nil {
@@ -112,18 +115,12 @@ func migratePromptDefaults(ctx context.Context, sqlDB *sql.DB) error {
 
 	var sysID int64
 	var sysTemplate string
-	var sysActive int
-	err = sqlDB.QueryRowContext(ctx, `SELECT id, prompt_template, is_active FROM ai_prompts
-		WHERE prompt_type = 'system' AND lang = ? ORDER BY order_index, id LIMIT 1`, sysSeed.Lang).Scan(&sysID, &sysTemplate, &sysActive)
+	err = sqlDB.QueryRowContext(ctx, `SELECT id, prompt_template FROM ai_prompts
+		WHERE prompt_key = 'system_default_zh' AND prompt_type = 'system' AND lang = ? LIMIT 1`, sysSeed.Lang).Scan(&sysID, &sysTemplate)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
-		_, err = sqlDB.ExecContext(ctx, `INSERT INTO ai_prompts
-			(prompt_key, prompt_name, prompt_type, prompt_template, function_type, lang, is_active, order_index, created_at, updated_at)
-			VALUES (?, ?, 'system', ?, '', ?, 1, ?, datetime('now'), datetime('now'))`,
-			sysSeed.PromptKey, sysSeed.PromptName, shared, sysSeed.Lang, sysSeed.OrderIndex)
-		if err != nil {
-			return fmt.Errorf("insert default system prompt: %w", err)
-		}
+		// The legacy default row may have been intentionally deleted; do not
+		// resurrect it now that a newer system prompt version exists.
 	case err != nil:
 		return fmt.Errorf("load default system prompt: %w", err)
 	default:
@@ -133,10 +130,10 @@ func migratePromptDefaults(ctx context.Context, sqlDB *sql.DB) error {
 		if trimmed == "" || trimmed == legacySystemPrompt || trimmed == strings.TrimSpace(legacySharedSystemPrompt) || trimmed == strings.TrimSpace(previousLeanSystemPrompt) {
 			next = shared
 		}
-		if next != existing || sysActive != 1 {
+		if next != existing {
 			if _, err := sqlDB.ExecContext(ctx, `UPDATE ai_prompts
-				SET prompt_template = ?, is_active = 1, updated_at = datetime('now') WHERE id = ?`, next, sysID); err != nil {
-				return fmt.Errorf("activate default system prompt: %w", err)
+				SET prompt_template = ?, updated_at = datetime('now') WHERE id = ?`, next, sysID); err != nil {
+				return fmt.Errorf("upgrade legacy default system prompt: %w", err)
 			}
 		}
 	}
@@ -188,4 +185,62 @@ func migratePromptDefaults(ctx context.Context, sqlDB *sql.DB) error {
 		}
 	}
 	return nil
+}
+
+// migrateSigaoTermsSystemPrompt adds the new 思高用语 system prompt version
+// once and activates it, leaving the previous system prompt row preserved but
+// inactive. A schema_migrations marker ensures later admin changes (editing,
+// switching, deactivating, or deleting the new prompt) are never overwritten
+// on restart/build.
+func migrateSigaoTermsSystemPrompt(ctx context.Context, sqlDB *sql.DB) error {
+	done, err := hasMigration(ctx, sqlDB, sigaoTermsPromptMigration)
+	if err != nil {
+		return fmt.Errorf("check sigao terms prompt migration: %w", err)
+	}
+	if done {
+		return nil
+	}
+	seeds, err := parseSeedPrompts()
+	if err != nil {
+		return err
+	}
+	var target *seedPrompt
+	for i := range seeds {
+		if seeds[i].PromptKey == sigaoTermsPromptKey {
+			target = &seeds[i]
+			break
+		}
+	}
+	if target == nil || target.PromptType != "system" {
+		return fmt.Errorf("seed prompt %s missing or not system", sigaoTermsPromptKey)
+	}
+	tx, err := sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `UPDATE ai_prompts
+		SET is_active = 0, updated_at = datetime('now')
+		WHERE prompt_type = 'system' AND lang = ? AND prompt_key <> ?`, target.Lang, target.PromptKey); err != nil {
+		return fmt.Errorf("deactivate old system prompts: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO ai_prompts
+		(prompt_key, prompt_name, prompt_type, prompt_template, function_type, lang, is_active, order_index, created_at, updated_at)
+		VALUES (?, ?, 'system', ?, '', ?, 1, ?, datetime('now'), datetime('now'))
+		ON CONFLICT(prompt_key) DO UPDATE SET
+			prompt_name = excluded.prompt_name,
+			prompt_type = 'system',
+			prompt_template = excluded.prompt_template,
+			function_type = '',
+			lang = excluded.lang,
+			is_active = 1,
+			order_index = excluded.order_index,
+			updated_at = datetime('now')`,
+		target.PromptKey, target.PromptName, normalizePromptText(target.PromptTemplate), target.Lang, target.OrderIndex); err != nil {
+		return fmt.Errorf("activate sigao terms system prompt: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations (name) VALUES (?)`, sigaoTermsPromptMigration); err != nil {
+		return fmt.Errorf("record sigao terms prompt migration: %w", err)
+	}
+	return tx.Commit()
 }

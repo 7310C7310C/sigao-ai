@@ -42,6 +42,16 @@ func (s *Store) SetPromptActive(ctx context.Context, id int64) error {
 // functions. When active is true it becomes the single active prompt for that
 // function/language.
 func (s *Store) CreateFunctionPrompt(ctx context.Context, functionType, name, template string, active bool) (int64, error) {
+	return s.createPrompt(ctx, "function", functionType, name, template, active)
+}
+
+// CreateSystemPrompt inserts a new system prompt variant shared by all four AI
+// functions. When active is true it becomes the single active system prompt.
+func (s *Store) CreateSystemPrompt(ctx context.Context, name, template string, active bool) (int64, error) {
+	return s.createPrompt(ctx, "system", "", name, template, active)
+}
+
+func (s *Store) createPrompt(ctx context.Context, promptType, functionType, name, template string, active bool) (int64, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
@@ -49,20 +59,24 @@ func (s *Store) CreateFunctionPrompt(ctx context.Context, functionType, name, te
 	defer tx.Rollback()
 	if active {
 		if _, err := tx.ExecContext(ctx, `UPDATE ai_prompts SET is_active = 0, updated_at = datetime('now')
-			WHERE prompt_type = 'function' AND function_type = ? AND lang = 'zh'`, functionType); err != nil {
+			WHERE prompt_type = ? AND function_type = ? AND lang = 'zh'`, promptType, functionType); err != nil {
 			return 0, err
 		}
 	}
 	var order int
 	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(order_index), 0) + 1 FROM ai_prompts
-		WHERE prompt_type = 'function' AND function_type = ? AND lang = 'zh'`, functionType).Scan(&order); err != nil {
+		WHERE prompt_type = ? AND function_type = ? AND lang = 'zh'`, promptType, functionType).Scan(&order); err != nil {
 		return 0, err
 	}
-	key := fmt.Sprintf("%s_zh_%d", functionType, time.Now().UnixNano())
+	keyPrefix := functionType
+	if promptType == "system" {
+		keyPrefix = "system"
+	}
+	key := fmt.Sprintf("%s_zh_%d", keyPrefix, time.Now().UnixNano())
 	res, err := tx.ExecContext(ctx, `INSERT INTO ai_prompts
 		(prompt_key, prompt_name, prompt_type, prompt_template, function_type, lang, is_active, order_index, created_at, updated_at)
-		VALUES (?, ?, 'function', ?, ?, 'zh', ?, ?, datetime('now'), datetime('now'))`,
-		key, name, template, functionType, boolInt(active), order)
+		VALUES (?, ?, ?, ?, ?, 'zh', ?, ?, datetime('now'), datetime('now'))`,
+		key, name, promptType, template, functionType, boolInt(active), order)
 	if err != nil {
 		return 0, err
 	}

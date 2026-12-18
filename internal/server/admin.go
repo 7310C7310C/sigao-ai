@@ -416,7 +416,11 @@ func promptValidationError(promptType, name, template string) string {
 func (s *Server) renderPromptEdit(w http.ResponseWriter, r *http.Request, status int, prompt *model.Prompt, isNew bool, msg string) {
 	title := "编辑提示词"
 	if isNew {
-		title = "新增提示词"
+		if prompt.Type == "system" {
+			title = "新增系统提示词"
+		} else {
+			title = "新增提示词"
+		}
 	}
 	data := render.AdminPromptEditPage{
 		AdminBase: s.adminBase(r, "prompts", w),
@@ -429,12 +433,18 @@ func (s *Server) renderPromptEdit(w http.ResponseWriter, r *http.Request, status
 }
 
 func (s *Server) handleAdminPromptNewGet(w http.ResponseWriter, r *http.Request) {
+	promptType := strings.TrimSpace(r.URL.Query().Get("type"))
+	if promptType != "system" {
+		promptType = "function"
+	}
 	fn := strings.TrimSpace(r.URL.Query().Get("function"))
-	if !validAIFunctionType(fn) {
+	if promptType == "system" {
+		fn = ""
+	} else if !validAIFunctionType(fn) {
 		fn = "summary"
 	}
 	prompt := &model.Prompt{
-		Type:         "function",
+		Type:         promptType,
 		FunctionType: fn,
 		Lang:         "zh",
 		IsActive:     true,
@@ -448,26 +458,49 @@ func (s *Server) handleAdminPromptNewPost(w http.ResponseWriter, r *http.Request
 		http.Error(w, "CSRF 校验失败", http.StatusForbidden)
 		return
 	}
+	promptType := strings.TrimSpace(r.FormValue("prompt_type"))
+	if promptType == "" {
+		promptType = "function"
+	}
 	fn := strings.TrimSpace(r.FormValue("function_type"))
 	name := strings.TrimSpace(r.FormValue("prompt_name"))
 	template := r.FormValue("prompt_template")
 	active := r.FormValue("is_active") == "1"
-	prompt := &model.Prompt{Type: "function", FunctionType: fn, Lang: "zh", Name: name, Template: template, IsActive: active}
-	if !validAIFunctionType(fn) {
+	if promptType == "system" {
+		fn = ""
+	}
+	prompt := &model.Prompt{Type: promptType, FunctionType: fn, Lang: "zh", Name: name, Template: template, IsActive: active}
+	if promptType != "system" && promptType != "function" {
+		s.renderPromptEdit(w, r, http.StatusBadRequest, prompt, true, "提示词类型无效")
+		return
+	}
+	if promptType == "function" && !validAIFunctionType(fn) {
 		s.renderPromptEdit(w, r, http.StatusBadRequest, prompt, true, "功能类型无效")
 		return
 	}
-	if msg := promptValidationError("function", name, template); msg != "" {
+	if msg := promptValidationError(promptType, name, template); msg != "" {
 		s.renderPromptEdit(w, r, http.StatusBadRequest, prompt, true, msg)
 		return
 	}
-	id, err := s.st.CreateFunctionPrompt(r.Context(), fn, name, template, active)
+	var id int64
+	var err error
+	if promptType == "system" {
+		id, err = s.st.CreateSystemPrompt(r.Context(), name, template, active)
+	} else {
+		id, err = s.st.CreateFunctionPrompt(r.Context(), fn, name, template, active)
+	}
 	if err != nil {
 		log.Printf("[error] create prompt: %v", err)
 		s.renderPromptEdit(w, r, http.StatusInternalServerError, prompt, true, "创建失败，请重试")
 		return
 	}
-	s.st.Audit(r.Context(), "prompt_create", "id="+strconv.FormatInt(id, 10)+" fn="+fn, requestIP(r))
+	detail := "id=" + strconv.FormatInt(id, 10)
+	if promptType == "system" {
+		detail += " type=system"
+	} else {
+		detail += " fn=" + fn
+	}
+	s.st.Audit(r.Context(), "prompt_create", detail, requestIP(r))
 	s.setFlash(w, r, "提示词已创建，新的生成请求立即生效", "success")
 	http.Redirect(w, r, "/admin/prompts", http.StatusSeeOther)
 }

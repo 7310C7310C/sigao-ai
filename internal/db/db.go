@@ -49,7 +49,10 @@ func Migrate(ctx context.Context, sqlDB *sql.DB) error {
 	if err := migratePromptDefaults(ctx, sqlDB); err != nil {
 		return err
 	}
-	return migrateLegacyPrompts(ctx, sqlDB)
+	if err := migrateLegacyPrompts(ctx, sqlDB); err != nil {
+		return err
+	}
+	return migrateSigaoTermsSystemPrompt(ctx, sqlDB)
 }
 
 func seedPrompts(ctx context.Context, sqlDB *sql.DB) error {

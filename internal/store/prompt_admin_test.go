@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/7310C7310C/sigao-ai/internal/db"
@@ -133,5 +134,45 @@ func TestListAIResponsesOmitsHeavyColumns(t *testing.T) {
 	}
 	if r.ContentMD != "" || r.ContentHTML != "" || r.CitationsJSON != "" || r.APIRequestJSON != "" || r.APIResponseJSON != "" {
 		t.Errorf("list query should not load heavy columns: %+v", r)
+	}
+}
+
+func TestCreateSystemPrompt(t *testing.T) {
+	st := newPromptTestStore(t)
+	ctx := context.Background()
+	initial, err := st.SystemPrompt(ctx, "zh")
+	if err != nil {
+		t.Fatalf("initial system prompt: %v", err)
+	}
+	if !strings.Contains(initial.Template, "思高用语参考") {
+		t.Errorf("initial active system prompt is not the sigao terms version: %q", initial.Name)
+	}
+	newID, err := st.CreateSystemPrompt(ctx, "系统测试版", "系统测试模板", true)
+	if err != nil {
+		t.Fatalf("create active system prompt: %v", err)
+	}
+	active, err := st.SystemPrompt(ctx, "zh")
+	if err != nil {
+		t.Fatalf("get active system prompt: %v", err)
+	}
+	if active.ID != newID || active.Name != "系统测试版" || active.Template != "系统测试模板" || !active.IsActive {
+		t.Fatalf("active system prompt = %+v, want new id=%d", active, newID)
+	}
+	old, _ := st.PromptByID(ctx, initial.ID)
+	if old.IsActive {
+		t.Error("old system prompt should be inactive after creating new active one")
+	}
+	altID, err := st.CreateSystemPrompt(ctx, "系统备用版", "系统备用模板", false)
+	if err != nil {
+		t.Fatalf("create inactive system prompt: %v", err)
+	}
+	if active, _ := st.SystemPrompt(ctx, "zh"); active.ID != newID {
+		t.Errorf("active system prompt changed unexpectedly: %+v", active)
+	}
+	if err := st.SetPromptActive(ctx, altID); err != nil {
+		t.Fatalf("activate alt system prompt: %v", err)
+	}
+	if active, _ := st.SystemPrompt(ctx, "zh"); active.ID != altID {
+		t.Errorf("active system prompt = %d, want %d", active.ID, altID)
 	}
 }

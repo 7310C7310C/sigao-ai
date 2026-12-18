@@ -10,7 +10,7 @@
   <div class="admin-page-head">
     <div>
       <h1>提示词管理</h1>
-      <p class="muted">按四个 AI 功能分组管理提示词版本；同一功能可保存多个版本，随时选用其中一个，新的生成请求立即生效。</p>
+      <p class="muted">按四个 AI 功能与系统提示词分组管理提示词版本；每组可保存多个版本并随时选用，新的生成请求立即生效。</p>
     </div>
     <a class="btn btn-primary" href="/admin/prompts/new">新增提示词</a>
   </div>
@@ -72,7 +72,11 @@
 
   <section class="card" aria-labelledby="system-prompts-title">
     <div class="card-head-row">
-      <h2 id="system-prompts-title">系统提示词</h2>
+      <div>
+        <h2 id="system-prompts-title">系统提示词</h2>
+        <p class="muted">所有 AI 功能共用的系统设定；同一时间仅启用一个版本。</p>
+      </div>
+      <a class="btn btn-sm btn-primary" href="/admin/prompts/new?type=system">新增系统提示词</a>
     </div>
     {{if .SystemPrompts}}
     <div class="table-wrap">

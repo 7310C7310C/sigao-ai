@@ -350,10 +350,24 @@ func TestAdminPromptNewTemplate(t *testing.T) {
 		t.Fatalf("render new prompt: %v", err)
 	}
 	html := string(out)
-	for _, want := range []string{`action="/admin/prompts/new"`, `name="function_type"`, `value="summary"`, `创建后立即选用`, `name="prompt_template"`} {
+	for _, want := range []string{`action="/admin/prompts/new"`, `name="function_type"`, `value="summary"`, `创建后立即选用`, `name="prompt_template"`, `name="prompt_type" value="function"`} {
 		if !strings.Contains(html, want) {
 			t.Errorf("new prompt page missing %q", want)
 		}
+	}
+	sysPrompt := &model.Prompt{Type: "system", Lang: "zh", IsActive: true}
+	sysOut, err := r.RenderBytes("admin_prompt_edit.html", render.AdminPromptEditPage{AdminBase: base, Title: "新增系统提示词", Prompt: sysPrompt, IsNew: true})
+	if err != nil {
+		t.Fatalf("render new system prompt: %v", err)
+	}
+	sysHTML := string(sysOut)
+	for _, want := range []string{`新增系统提示词`, `name="prompt_type" value="system"`, `系统提示词（所有 AI 功能共用）`, `系统提示词不需要 <code>{verses}</code> 占位符`} {
+		if !strings.Contains(sysHTML, want) {
+			t.Errorf("new system prompt page missing %q", want)
+		}
+	}
+	if strings.Contains(sysHTML, `name="function_type"`) {
+		t.Error("new system prompt page should not expose function select")
 	}
 }
 

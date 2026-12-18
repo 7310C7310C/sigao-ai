@@ -669,3 +669,65 @@ func TestSearchBookOptionsFollowTestament(t *testing.T) {
 		t.Error("mismatched book matthew should not remain selected for OT")
 	}
 }
+
+func TestAdminCreateSystemPrompt(t *testing.T) {
+	env := newHandlerTestEnv(t)
+	session, csrf := loginHandlerTestAdmin(t, env)
+	cookies := []*http.Cookie{session}
+	ctx := context.Background()
+
+	list := env.do(http.MethodGet, "https://sigao.app/admin/prompts", nil, cookies, "")
+	if !strings.Contains(list.Body.String(), "新增系统提示词") || !strings.Contains(list.Body.String(), "默认系统提示词·思高用语版") {
+		t.Fatal("prompt list missing system prompt creation entry/new version")
+	}
+	newSys := env.do(http.MethodGet, "https://sigao.app/admin/prompts/new?type=system", nil, cookies, "")
+	body := newSys.Body.String()
+	if newSys.Code != http.StatusOK || !strings.Contains(body, "新增系统提示词") || !strings.Contains(body, `name="prompt_type" value="system"`) || strings.Contains(body, `name="function_type"`) {
+		t.Fatalf("system prompt new page unexpected status=%d body=%s", newSys.Code, body)
+	}
+	// System prompt templates do not require {verses}.
+	create := url.Values{
+		"csrf":            {csrf},
+		"prompt_type":     {"system"},
+		"prompt_name":     {"系统测试版"},
+		"prompt_template": {"系统测试内容，不含占位符。"},
+		"is_active":       {"1"},
+	}
+	rec := env.do(http.MethodPost, "https://sigao.app/admin/prompts/new", strings.NewReader(create.Encode()), cookies, "application/x-www-form-urlencoded")
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("create system prompt status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	active, err := env.st.SystemPrompt(ctx, "zh")
+	if err != nil || active.Name != "系统测试版" || active.Template != "系统测试内容，不含占位符。" || !active.IsActive {
+		t.Fatalf("created system prompt not active: %+v err=%v", active, err)
+	}
+	// Preview a system prompt renders its template directly.
+	preview := env.do(http.MethodGet, "https://sigao.app/admin/prompts/"+strconv.FormatInt(active.ID, 10)+"/preview?book=genesis&chapter=1", nil, cookies, "")
+	if preview.Code != http.StatusOK || !strings.Contains(preview.Body.String(), "系统测试内容，不含占位符。") {
+		t.Fatalf("system prompt preview failed status=%d", preview.Code)
+	}
+	// Restoring the previous active system prompt still works.
+	all, err := env.st.AllPrompts(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sigaoID int64
+	for _, p := range all {
+		if p.Key == "system_sigao_terms_zh" {
+			sigaoID = p.ID
+			break
+		}
+	}
+	if sigaoID == 0 {
+		t.Fatal("sigao terms system prompt not found")
+	}
+	act := url.Values{"csrf": {csrf}}
+	rec = env.do(http.MethodPost, "https://sigao.app/admin/prompts/"+strconv.FormatInt(sigaoID, 10)+"/activate", strings.NewReader(act.Encode()), cookies, "application/x-www-form-urlencoded")
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("activate sigao system prompt status=%d", rec.Code)
+	}
+	active, _ = env.st.SystemPrompt(ctx, "zh")
+	if active == nil || active.Key != "system_sigao_terms_zh" || !strings.Contains(active.Template, "思高用语参考") {
+		t.Fatalf("restored active system prompt = %+v", active)
+	}
+}

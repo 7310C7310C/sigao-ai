@@ -1539,8 +1539,11 @@ func TestServicePrependsDefaultSystemPromptForUpstream(t *testing.T) {
 	if role != "user" {
 		t.Errorf("role = %q, want user (upstream ignores system role)", role)
 	}
-	if !strings.Contains(content, "你是一位熟悉天主教教理与思高圣经") || !strings.Contains(content, "固定开头由系统添加") || !strings.Contains(content, "不使用表格") {
+	if !strings.Contains(content, "你是一位熟悉天主教教理与思高圣经") || !strings.Contains(content, "严禁混用和合本") || !strings.Contains(content, "【思高用语参考】") || !strings.Contains(content, "不使用表格") {
 		t.Errorf("combined user message missing shared default: %q", content)
+	}
+	if strings.Contains(content, "固定开头由系统添加") || strings.Contains(content, "各卷引言") || strings.Contains(content, "若没有可引用资料，就明确依据经文作概括") {
+		t.Errorf("combined user message still contains removed prompt lines: %q", content)
 	}
 	if !strings.Contains(content, "请用 2 至 3 段概括以下经文") {
 		t.Errorf("combined user message missing task: %q", content)

@@ -33,14 +33,30 @@ func TestSeedPromptsSplitSystemAndFunctions(t *testing.T) {
 	}
 	var active int
 	var system string
-	if err := sqlDB.QueryRow(`SELECT is_active, prompt_template FROM ai_prompts WHERE prompt_key = 'system_default_zh'`).Scan(&active, &system); err != nil {
-		t.Fatalf("query system prompt: %v", err)
+	if err := sqlDB.QueryRow(`SELECT is_active, prompt_template FROM ai_prompts WHERE prompt_key = ?`, sigaoTermsPromptKey).Scan(&active, &system); err != nil {
+		t.Fatalf("query active system prompt: %v", err)
 	}
 	if active != 1 {
-		t.Errorf("system prompt active = %d, want 1", active)
+		t.Errorf("new system prompt active = %d, want 1", active)
+	}
+	if normalizePromptText(system) != desired[sigaoTermsPromptKey] {
+		t.Errorf("new system prompt template mismatch")
+	}
+	if err := sqlDB.QueryRow(`SELECT is_active, prompt_template FROM ai_prompts WHERE prompt_key = 'system_default_zh'`).Scan(&active, &system); err != nil {
+		t.Fatalf("query old system prompt: %v", err)
+	}
+	if active != 0 {
+		t.Errorf("old system prompt active = %d, want 0", active)
 	}
 	if normalizePromptText(system) != desired["system_default_zh"] {
-		t.Errorf("system prompt template mismatch")
+		t.Errorf("old system prompt template mismatch")
+	}
+	var activeSystems int
+	if err := sqlDB.QueryRow(`SELECT COUNT(*) FROM ai_prompts WHERE prompt_type = 'system' AND lang = 'zh' AND is_active = 1`).Scan(&activeSystems); err != nil {
+		t.Fatal(err)
+	}
+	if activeSystems != 1 {
+		t.Errorf("active system prompts = %d, want 1", activeSystems)
 	}
 	shared := desired["system_default_zh"]
 	for _, key := range []string{"summary_zh", "history_zh", "saints_zh", "prayer_zh"} {
@@ -84,10 +100,14 @@ func TestMigrateLegacyPromptDuplication(t *testing.T) {
 	var active int
 	var system string
 	if err := sqlDB.QueryRow(`SELECT is_active, prompt_template FROM ai_prompts WHERE prompt_key = 'system_default_zh'`).Scan(&active, &system); err != nil {
-		t.Fatalf("query system: %v", err)
+		t.Fatalf("query old system: %v", err)
 	}
-	if active != 1 || normalizePromptText(system) != shared {
-		t.Errorf("system not migrated: active=%d template=%q", active, system)
+	if active != 0 || normalizePromptText(system) != shared {
+		t.Errorf("old system not migrated while staying inactive: active=%d template=%q", active, system)
+	}
+	var newActive int
+	if err := sqlDB.QueryRow(`SELECT is_active FROM ai_prompts WHERE prompt_key = ?`, sigaoTermsPromptKey).Scan(&newActive); err != nil || newActive != 1 {
+		t.Errorf("new system prompt should stay active after legacy migration: active=%d err=%v", newActive, err)
 	}
 	for _, key := range []string{"summary_zh", "history_zh", "saints_zh", "prayer_zh"} {
 		var template string
@@ -291,4 +311,145 @@ func TestMigratePreviousLeanSystemPrompt(t *testing.T) {
 	if normalizePromptText(got) != want || !strings.Contains(got, "引用标记") {
 		t.Errorf("previous lean system prompt not upgraded")
 	}
+}
+
+func TestMigrateSigaoTermsPromptFromPreviousState(t *testing.T) {
+	sqlDB := openTestDB(t)
+	seeds, err := parseSeedPrompts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var oldSeed, newSeed string
+	for _, p := range seeds {
+		switch p.PromptKey {
+		case "system_default_zh":
+			oldSeed = normalizePromptText(p.PromptTemplate)
+		case sigaoTermsPromptKey:
+			newSeed = normalizePromptText(p.PromptTemplate)
+		}
+	}
+	// Simulate a pre-upgrade database: only the old default system prompt is
+	// active, the new row and migration marker do not exist yet.
+	if _, err := sqlDB.Exec(`DELETE FROM ai_prompts WHERE prompt_key = ?`, sigaoTermsPromptKey); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sqlDB.Exec(`DELETE FROM schema_migrations WHERE name = ?`, sigaoTermsPromptMigration); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sqlDB.Exec(`UPDATE ai_prompts SET is_active = 1, prompt_template = ? WHERE prompt_key = 'system_default_zh'`, oldSeed); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sqlDB.Exec(`UPDATE ai_prompts SET is_active = 0 WHERE prompt_type = 'system' AND prompt_key <> 'system_default_zh'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(context.Background(), sqlDB); err != nil {
+		t.Fatalf("upgrade migrate: %v", err)
+	}
+	var active int
+	var tmpl, name string
+	if err := sqlDB.QueryRow(`SELECT is_active, prompt_template, prompt_name FROM ai_prompts WHERE prompt_key = ?`, sigaoTermsPromptKey).Scan(&active, &tmpl, &name); err != nil {
+		t.Fatalf("new prompt missing: %v", err)
+	}
+	if active != 1 || normalizePromptText(tmpl) != newSeed || name != "默认系统提示词·思高用语版" {
+		t.Errorf("new prompt unexpected: active=%d name=%q templateMatch=%v", active, name, normalizePromptText(tmpl) == newSeed)
+	}
+	var oldActive int
+	var oldTmpl string
+	if err := sqlDB.QueryRow(`SELECT is_active, prompt_template FROM ai_prompts WHERE prompt_key = 'system_default_zh'`).Scan(&oldActive, &oldTmpl); err != nil {
+		t.Fatal(err)
+	}
+	if oldActive != 0 || normalizePromptText(oldTmpl) != oldSeed {
+		t.Errorf("old prompt should be preserved inactive: active=%d templateMatch=%v", oldActive, normalizePromptText(oldTmpl) == oldSeed)
+	}
+	var activeSystems int
+	if err := sqlDB.QueryRow(`SELECT COUNT(*) FROM ai_prompts WHERE prompt_type = 'system' AND lang = 'zh' AND is_active = 1`).Scan(&activeSystems); err != nil {
+		t.Fatal(err)
+	}
+	if activeSystems != 1 {
+		t.Errorf("active system prompts = %d, want 1", activeSystems)
+	}
+	// Idempotent second migrate.
+	if err := Migrate(context.Background(), sqlDB); err != nil {
+		t.Fatalf("second migrate: %v", err)
+	}
+	var n int
+	if err := sqlDB.QueryRow(`SELECT COUNT(*) FROM ai_prompts WHERE prompt_key = ?`, sigaoTermsPromptKey).Scan(&n); err != nil || n != 1 {
+		t.Errorf("new prompt count = %d err=%v, want 1", n, err)
+	}
+}
+
+func TestMigrateDoesNotOverrideSystemPromptChoiceOrEdits(t *testing.T) {
+	sqlDB := openTestDB(t)
+	// Admin later switches back to the old default and edits it; restart/build
+	// migrations must not re-activate the new version or overwrite edits.
+	if _, err := sqlDB.Exec(`UPDATE ai_prompts SET is_active = 0 WHERE prompt_type = 'system'`); err != nil {
+		t.Fatal(err)
+	}
+	custom := "管理员自定义系统提示词"
+	if _, err := sqlDB.Exec(`UPDATE ai_prompts SET is_active = 1, prompt_template = ? WHERE prompt_key = 'system_default_zh'`, custom); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sqlDB.Exec(`UPDATE ai_prompts SET is_active = 1, prompt_template = 'edited new' WHERE prompt_key = ?`, sigaoTermsPromptKey); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate admin choosing exactly one active system prompt (old).
+	if _, err := sqlDB.Exec(`UPDATE ai_prompts SET is_active = 0 WHERE prompt_key = ?`, sigaoTermsPromptKey); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		if err := Migrate(context.Background(), sqlDB); err != nil {
+			t.Fatalf("migrate %d: %v", i+1, err)
+		}
+	}
+	var oldActive, newActive int
+	var oldTmpl string
+	if err := sqlDB.QueryRow(`SELECT is_active, prompt_template FROM ai_prompts WHERE prompt_key = 'system_default_zh'`).Scan(&oldActive, &oldTmpl); err != nil {
+		t.Fatal(err)
+	}
+	if oldActive != 1 || oldTmpl != custom {
+		t.Errorf("migration overrode admin system choice/edit: active=%d template=%q", oldActive, oldTmpl)
+	}
+	if err := sqlDB.QueryRow(`SELECT is_active FROM ai_prompts WHERE prompt_key = ?`, sigaoTermsPromptKey).Scan(&newActive); err != nil {
+		t.Fatal(err)
+	}
+	if newActive != 0 {
+		t.Errorf("inactive new prompt was reactivated: active=%d", newActive)
+	}
+	// Deleting the new prompt must not resurrect it after restart/build.
+	if _, err := sqlDB.Exec(`DELETE FROM ai_prompts WHERE prompt_key = ?`, sigaoTermsPromptKey); err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(context.Background(), sqlDB); err != nil {
+		t.Fatalf("migrate after delete: %v", err)
+	}
+	var n int
+	if err := sqlDB.QueryRow(`SELECT COUNT(*) FROM ai_prompts WHERE prompt_key = ?`, sigaoTermsPromptKey).Scan(&n); err != nil || n != 0 {
+		t.Errorf("deleted new prompt resurrected: count=%d err=%v", n, err)
+	}
+}
+
+func TestMigrateDoesNotClobberAdminCreatedSystemPrompt(t *testing.T) {
+	sqlDB := openTestDB(t)
+	if _, err := sqlDB.Exec(`UPDATE ai_prompts SET is_active = 0 WHERE prompt_type = 'system'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sqlDB.Exec(`INSERT INTO ai_prompts (prompt_key, prompt_name, prompt_type, prompt_template, function_type, lang, is_active, order_index)
+		VALUES ('system_custom_admin', '管理员新建系统提示词', 'system', '自定义内容', '', 'zh', 1, 99)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := Migrate(context.Background(), sqlDB); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	var active int
+	var name string
+	if err := sqlDB.QueryRow(`SELECT prompt_name FROM ai_prompts WHERE prompt_key = 'system_custom_admin' AND is_active = 1`).Scan(&name); err != nil {
+		t.Fatalf("admin-created active system prompt not preserved: %v", err)
+	}
+	if err := sqlDB.QueryRow(`SELECT COUNT(*) FROM ai_prompts WHERE prompt_type = 'system' AND lang = 'zh' AND is_active = 1`).Scan(&active); err != nil {
+		t.Fatal(err)
+	}
+	if active != 1 {
+		t.Errorf("active system prompts = %d, want 1", active)
+	}
+	_ = name
 }
