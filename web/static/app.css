@@ -80,7 +80,8 @@ a:hover{color:var(--accent-text);}
 .group-title{margin:0 0 .5rem;font-size:.78rem;font-weight:700;letter-spacing:.09em;color:var(--muted);}
 .book-grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:.55rem;}
 .book-card{display:flex;flex-direction:column;justify-content:center;gap:.1rem;min-height:60px;padding:.55rem .75rem;background:var(--card);border:1px solid var(--line);border-radius:10px;color:var(--ink);text-decoration:none;transition:background-color .16s ease,border-color .16s ease,color .16s ease,transform .16s ease,box-shadow .16s ease;}
-.book-card:hover{border-color:var(--accent-text);color:var(--accent-text);background:var(--accent-soft);transform:translateY(-1px);box-shadow:var(--shadow);}
+.book-card:hover{color:var(--ink);}
+@media (hover:hover) and (pointer:fine){.book-card:hover{border-color:var(--muted);color:var(--ink);background:var(--paper-soft);transform:translateY(-1px);box-shadow:var(--shadow);}}
 .book-name{font-family:var(--serif);font-size:1.02rem;font-weight:700;line-height:1.4;}
 .book-page{max-width:48rem;margin:0 auto;}
 .book-head{text-align:center;margin:.25rem 0 1.5rem;}
@@ -145,6 +146,7 @@ a.nav-btn:hover{border-color:var(--accent-text);color:var(--accent-text);}
 .book-search input:focus{border-color:var(--accent-text);box-shadow:0 0 0 3px var(--ring);outline:none;}
 .book-search .btn{min-height:42px;flex:none;}
 .offline-book{display:flex;align-items:center;justify-content:space-between;gap:.65rem .9rem;flex-wrap:wrap;margin:0 0 1.2rem;padding:.7rem .85rem;background:var(--card);border:1px solid var(--line);border-radius:12px;}
+.book-page>.offline-book{margin-top:1.8rem;}
 .offline-book-copy{flex:1 1 12rem;min-width:0;}
 .offline-title{margin:0 0 .15rem;font-family:var(--serif);font-size:.95rem;line-height:1.4;color:var(--ink);}
 .offline-status{margin:0;font-size:.8rem;line-height:1.55;color:var(--muted);overflow-wrap:anywhere;}

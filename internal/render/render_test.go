@@ -114,12 +114,12 @@ func TestCSSSubsetPerTemplate(t *testing.T) {
 	}{
 		"home.html": {
 			data:    render.HomePage{Site: site, Title: "首页", Canonical: site.URL + "/", Testaments: []render.TestamentGroup{{Name: "旧约", Groups: []render.BookGroup{{Category: "福音", Books: []model.Book{*book}}}}}},
-			want:    []string{".testament-title", ".book-card", ".hero h1"},
-			notWant: []string{".chapter-page", ".ai-panel{", ".search-form"},
+			want:    []string{".testament-title", ".book-card", ".hero h1", "@media (hover:hover) and (pointer:fine){.book-card:hover{border-color:var(--muted);color:var(--ink);background:var(--paper-soft)"},
+			notWant: []string{".chapter-page", ".ai-panel{", ".search-form", ".book-card:hover{border-color:var(--accent-text)"},
 		},
 		"book.html": {
 			data:    render.BookPage{Site: site, Title: "书", Canonical: site.URL + "/book/matthew/", Book: book, Chapters: []render.ChapterLink{{Number: 1, URL: "/book/matthew/1/"}}},
-			want:    []string{".chapter-grid", ".meta-row", ".chip-neutral", ".offline-book", ".download-progress", ".download-progress-bar"},
+			want:    []string{".chapter-grid", ".meta-row", ".chip-neutral", ".offline-book", ".book-page>.offline-book{margin-top:1.8rem;}", ".download-progress", ".download-progress-bar"},
 			notWant: []string{".verse .vt", ".testament-title", ".search-form"},
 		},
 		"chapter.html": {
@@ -177,6 +177,11 @@ func TestCSSSubsetPerTemplate(t *testing.T) {
 				if !strings.Contains(html, want) {
 					t.Errorf("book.html: missing %q", want)
 				}
+			}
+			navPos := strings.Index(html, `class="book-nav"`)
+			offlinePos := strings.Index(html, `id="offline-book"`)
+			if navPos < 0 || offlinePos < 0 || offlinePos < navPos {
+				t.Errorf("book.html: offline section should be at page bottom after book-nav (nav=%d offline=%d)", navPos, offlinePos)
 			}
 		}
 		if strings.Contains(html, "/*__SIGAO_INLINE_CSS__*/") {
