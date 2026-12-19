@@ -480,6 +480,7 @@
   }
 
   function initSearchFilters() {
+    if (document.getElementById('offline-search-page')) return;
     var form = document.querySelector('.search-page .search-form');
     if (!form) return;
     var testSel = document.getElementById('search-testament');
