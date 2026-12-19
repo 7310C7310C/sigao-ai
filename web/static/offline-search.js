@@ -21,6 +21,8 @@
     var t2sChars = {};
     var t2sPhrases = {};
     var maxPhrase = 0;
+    var indexLoaded = false;
+    var indexLoading = false;
     var params = new URLSearchParams(location.search);
     var rawQ = trim(params.get('q') || '');
     var qRunes = Array.from(rawQ);
@@ -61,6 +63,16 @@
       value = trim(value);
       return (value === '旧约' || value === '新约') ? value : '';
     }
+    function clampQuery(value) {
+      var q = trim(value);
+      var runes = Array.from(q);
+      if (runes.length > MAX_QUERY_RUNES) q = runes.slice(0, MAX_QUERY_RUNES).join('');
+      return q;
+    }
+    function syncQuery() {
+      rawQ = clampQuery(qInput.value);
+      qInput.value = rawQ;
+    }
     function saveFilters() {
       try { localStorage.setItem('sigao.searchFilters', JSON.stringify({ testament: testament, book: book })); } catch (e) {}
     }
@@ -78,8 +90,14 @@
     function applyFilters() {
       pageNum = 1;
       updateReset();
-      if (rawQ) runSearch();
-      else renderEmptyStart();
+      if (rawQ) {
+        if (indexLoaded) runSearch();
+        else loadIndex();
+      } else if ((testament || book) && !indexLoaded) {
+        loadIndex();
+      } else {
+        renderEmptyStart();
+      }
     }
     function clearNode(node) {
       while (node.firstChild) node.removeChild(node.firstChild);
@@ -138,11 +156,12 @@
       return out;
     }
     function buildURL(q, tes, bk, pg) {
-      var parts = ['q=' + encodeURIComponent(q)];
+      var parts = [];
+      if (q) parts.push('q=' + encodeURIComponent(q));
       if (tes) parts.push('testament=' + encodeURIComponent(tes));
       if (bk) parts.push('book=' + encodeURIComponent(bk));
       if (pg > 1) parts.push('page=' + String(pg));
-      return '/search?' + parts.join('&');
+      return '/search' + (parts.length ? '?' + parts.join('&') : '');
     }
     function populateBookOptions(selectedTestament, selectedBook) {
       clearNode(bookSel);
@@ -281,7 +300,6 @@
     }
     function runSearch() {
       var q = rawQ;
-      qInput.value = q;
       testSel.value = testament;
       if (!q) {
         renderEmptyStart();
@@ -422,10 +440,12 @@
       }
     }
     function loadIndex() {
+      if (indexLoaded || indexLoading) return;
       if (!indexURL) {
         showIndexError();
         return;
       }
+      indexLoading = true;
       showLoading('正在加载离线搜索索引…', '正在读取全站思高经文与用语对照表。');
       fetch(indexURL, { credentials: 'same-origin' }).then(function (res) {
         if (!res || !res.ok) throw new Error('index');
@@ -441,21 +461,26 @@
           var len = Array.from(key).length;
           if (len > maxPhrase) maxPhrase = len;
         });
+        indexLoaded = true;
+        indexLoading = false;
         populateBookOptions(testament, book);
         runSearch();
       }).catch(function () {
+        indexLoading = false;
         showIndexError();
       });
     }
     testSel.addEventListener('change', function () {
+      syncQuery();
       testament = normalizeTestament(testSel.value);
       book = '';
-      populateBookOptions(testament, book);
+      if (indexLoaded) populateBookOptions(testament, book);
       saveFilters();
       updateURL();
       applyFilters();
     });
     bookSel.addEventListener('change', function () {
+      syncQuery();
       book = trim(bookSel.value);
       saveFilters();
       updateURL();
