@@ -7,7 +7,16 @@ type BookIntro struct {
 	Background string
 	Theme      string
 	Structure  string
+	Source     string
+	Updated    string
 }
+
+// BookIntroSource/Updated are shown with every curated introduction so readers
+// can see the authority basis and last editorial review date.
+const (
+	BookIntroSource  = "来源：思高圣经学会《思高圣经》各卷引言与正文、USCCB 圣经导读；本站整理。"
+	BookIntroUpdated = "更新：2026-12-19"
+)
 
 var bookIntros = map[string]BookIntro{
 	"genesis": {
@@ -379,6 +388,7 @@ var bookIntros = map[string]BookIntro{
 // BookIntroFor returns the curated introduction for a book slug.
 func BookIntroFor(slug string) *BookIntro {
 	if intro, ok := bookIntros[slug]; ok {
+		intro.Source = BookIntroSource + " · " + BookIntroUpdated
 		return &intro
 	}
 	return nil

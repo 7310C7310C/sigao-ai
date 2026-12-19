@@ -322,6 +322,12 @@
         if (rel === 'manifest' || rel === 'icon' || rel === 'apple-touch-icon') addAsset(el.getAttribute('href'));
       });
       addAsset(section.getAttribute('data-offline-site-script'));
+      var svMeta = document.querySelector('meta[name="sw-version"]');
+      if (svMeta) {
+        var sv = encodeURIComponent(svMeta.getAttribute('content') || '');
+        addAsset('/assets/zh-convert.js?v=' + sv);
+        addAsset('/assets/zh-s2t.json?v=' + sv);
+      }
       return caches.open(OFFLINE_CACHE).then(function (cache) {
         return Promise.all(['/', '/bookmarks/', '/recent/', '/offline/'].map(function (path) {
           var url = location.origin + path;

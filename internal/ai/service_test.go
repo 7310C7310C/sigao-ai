@@ -1654,3 +1654,15 @@ func TestEnsureAnswerOpeningTwoSentenceVariant(t *testing.T) {
 		t.Errorf("body lost after two-sentence opening: %q", got)
 	}
 }
+
+func TestBasisPromptNoteAndNormalize(t *testing.T) {
+	if normalizeBasis("") != "" || normalizeBasis("all") != "" || normalizeBasis("scripture") != "scripture" || normalizeBasis("church") != "church" {
+		t.Error("basis normalization failed")
+	}
+	if basisPromptNote("scripture") == "" || !strings.Contains(basisPromptNote("scripture"), "仅依据以下提供的思高圣经经文") {
+		t.Error("scripture basis note missing")
+	}
+	if basisPromptNote("church") == "" || basisPromptNote("all") != "" {
+		t.Error("church/all basis note unexpected")
+	}
+}

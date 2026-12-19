@@ -271,6 +271,12 @@ func TestBuilderBuildAndRepublish(t *testing.T) {
 	if manifest.VersionScheme != "site-content-v1" || !hex12.MatchString(manifest.Version) {
 		t.Errorf("manifest site content version unexpected: scheme=%q version=%q", manifest.VersionScheme, manifest.Version)
 	}
+	var names struct {
+		BookNames map[string]string `json:"bookNames"`
+	}
+	if err := json.Unmarshal(manifestBytes, &names); err != nil || names.BookNames["genesis"] != "创世纪" {
+		t.Errorf("manifest bookNames unexpected: %v err=%v", names.BookNames, err)
+	}
 	firstSiteVersion := manifest.Version
 	if manifest.Bundle == "" || !strings.HasPrefix(manifest.Bundle, "/assets/offline-bundle-") || !strings.Contains(manifest.CSP, "default-src 'self'") {
 		t.Errorf("manifest bundle/csp unexpected: %q / %q", manifest.Bundle, manifest.CSP)

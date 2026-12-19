@@ -80,6 +80,9 @@ func TestSiteInlineCriticalAssets(t *testing.T) {
 	if !strings.Contains(string(site.BootInline), "sigao.theme") {
 		t.Error("BootInline does not include theme bootstrap")
 	}
+	if !strings.Contains(string(site.BootInline), "sigao.script") || !strings.Contains(string(site.BootInline), "sigao.lineHeight") {
+		t.Error("BootInline does not include reader/script boot preferences")
+	}
 	for _, want := range []string{`meta[name="theme-color"][data-sigao-theme]`, `meta[name="color-scheme"][data-sigao-theme]`, "#121212"} {
 		if !strings.Contains(string(site.BootInline), want) {
 			t.Errorf("BootInline missing %q", want)
@@ -423,8 +426,11 @@ func TestPublicHeadSEOAndAssets(t *testing.T) {
 	if !strings.Contains(string(bookHTML), "本卷导读") || !strings.Contains(string(bookHTML), "创造并珍爱世界") || !strings.Contains(string(bookHTML), "搜索本卷") {
 		t.Error("book page missing intro or local search form")
 	}
+	if !strings.Contains(string(bookHTML), "来源：思高圣经学会") {
+		t.Error("book page missing intro source/update metadata")
+	}
 	chapterHTML, _ := r.RenderBytes("chapter.html", render.ChapterPage{Site: site, Title: "章", Book: book, Chapter: 1, Verses: []model.Verse{{LineIndex: 1, VerseRef: "1", Text: "起初"}}})
-	for _, want := range []string{`id="share-chapter"`, `id="chapter-jump"`, `id="ai-citation-note"`, `data-chapter-count="50"`} {
+	for _, want := range []string{`id="share-chapter"`, `id="copy-chapter"`, `id="chapter-jump"`, `id="ai-citation-note"`, `id="ai-basis"`, `id="ai-retry"`, `data-chapter-count="50"`} {
 		if !strings.Contains(string(chapterHTML), want) {
 			t.Errorf("chapter page missing %q", want)
 		}

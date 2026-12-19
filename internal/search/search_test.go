@@ -731,3 +731,31 @@ func TestSearchFilteredByTestamentAndBook(t *testing.T) {
 		}
 	}
 }
+
+func TestExactPhraseBoostAndLongSnippet(t *testing.T) {
+	long := strings.Repeat("前文", 40) + "宽恕" + strings.Repeat("后文", 40)
+	books := []model.Book{{ID: 1, Slug: "g", Name: "书", Testament: "新约", OrderIndex: 1}}
+	vs := []model.SearchVerse{
+		{ID: 1, BookID: 1, BookSlug: "g", BookName: "书", Testament: "新约", BookOrder: 1, Chapter: 1, VerseRef: "1", LineIndex: 1, Text: "宽……恕"},
+		{ID: 2, BookID: 1, BookSlug: "g", BookName: "书", Testament: "新约", BookOrder: 1, Chapter: 1, VerseRef: "2", LineIndex: 2, Text: long},
+	}
+	idx := New(books, vs)
+	res := idx.Search("宽 恕", 1, 10)
+	if res.Total != 2 || res.Verses[0].VerseRef != "2" {
+		t.Fatalf("exact phrase should rank first: %+v", hitKeys(res.Verses))
+	}
+	parts := res.Verses[0].Parts
+	joined := joinParts(parts)
+	if !strings.Contains(joined, "…") || len([]rune(joined)) > 100 {
+		t.Errorf("long verse not snipped: len=%d %q", len([]rune(joined)), joined)
+	}
+	matched := false
+	for _, p := range parts {
+		if p.Match && p.Text == "宽恕" {
+			matched = true
+		}
+	}
+	if !matched {
+		t.Errorf("snippet lost highlight: %+v", parts)
+	}
+}

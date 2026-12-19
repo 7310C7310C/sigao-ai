@@ -44,6 +44,7 @@ type offlineManifest struct {
 	Assets        []string                     `json:"assets"`
 	Pages         []string                     `json:"pages"`
 	BookVersions  map[string]string            `json:"bookVersions"`
+	BookNames     map[string]string            `json:"bookNames,omitempty"`
 	BookBundles   map[string]offlineBookBundle `json:"bookBundles"`
 }
 
@@ -91,7 +92,7 @@ func buildOfflineSearchIndex(books []model.Book, verses []model.SearchVerse) ([]
 	return json.Marshal(payload)
 }
 
-func buildOfflineManifest(release, version, versionScheme, searchIndexURL, bundleURL string, bundleSize int64, csp string, assets, pages []string, bookVersions map[string]string, bookBundles map[string]offlineBookBundle) ([]byte, error) {
+func buildOfflineManifest(release, version, versionScheme, searchIndexURL, bundleURL string, bundleSize int64, csp string, assets, pages []string, bookVersions map[string]string, bookNames map[string]string, bookBundles map[string]offlineBookBundle) ([]byte, error) {
 	return json.Marshal(offlineManifest{
 		Release:       release,
 		Version:       version,
@@ -103,6 +104,7 @@ func buildOfflineManifest(release, version, versionScheme, searchIndexURL, bundl
 		Assets:        assets,
 		Pages:         pages,
 		BookVersions:  bookVersions,
+		BookNames:     bookNames,
 		BookBundles:   bookBundles,
 	})
 }

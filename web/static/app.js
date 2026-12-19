@@ -9,6 +9,12 @@
   var MAX_HISTORY = 100;
   var PROGRESS_MAX_AGE = 30 * 24 * 60 * 60 * 1000;
   var BOOKMARKS_KEY = 'sigao.bookmarks.v1';
+  var SCRIPT_KEY = 'sigao.script';
+  var LINE_KEY = 'sigao.lineHeight';
+  var SPACE_KEY = 'sigao.verseSpacing';
+  var COLUMNS_KEY = 'sigao.columns';
+  var SEARCH_FILTERS_KEY = 'sigao.searchFilters';
+  var BACKUP_KEYS = [THEME_KEY, FONT_KEY, LINE_KEY, SPACE_KEY, COLUMNS_KEY, SCRIPT_KEY, PROGRESS_KEY, HISTORY_KEY, BOOKMARKS_KEY, SEARCH_FILTERS_KEY];
   var MAX_BOOKMARKS = 500;
   var PATH_RE = /^\/book\/[^/?#\s]+\/\d+\/?$/;
 
@@ -141,6 +147,10 @@
     var toggle = document.getElementById('settings-toggle');
     var fontBtns = panel ? toArray(panel.querySelectorAll('[data-action="font-size"]')) : [];
     var themeBtns = panel ? toArray(panel.querySelectorAll('[data-action="theme"]')) : [];
+    var lineBtns = panel ? toArray(panel.querySelectorAll('[data-action="line-height"]')) : [];
+    var spaceBtns = panel ? toArray(panel.querySelectorAll('[data-action="verse-spacing"]')) : [];
+    var columnBtns = panel ? toArray(panel.querySelectorAll('[data-action="columns"]')) : [];
+    var scriptBtns = panel ? toArray(panel.querySelectorAll('[data-action="script"]')) : [];
 
     function readFont() {
       var n = parseInt(storageGet(FONT_KEY), 10);
@@ -170,9 +180,37 @@
       var scheme = document.querySelector('meta[name="color-scheme"][data-sigao-theme]');
       if (scheme) scheme.setAttribute('content', resolved);
     }
+    function markChoice(btns, val, attr) {
+      btns.forEach(function (btn) {
+        var active = btn.getAttribute(attr) === val;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+    }
+    function readChoice(key, allowed, fallback) {
+      var v = storageGet(key);
+      return allowed.indexOf(v) >= 0 ? v : fallback;
+    }
+    function applyLineHeight(v) {
+      if (v === 'compact' || v === 'loose') root.dataset.lineHeight = v; else delete root.dataset.lineHeight;
+      markChoice(lineBtns, v, 'data-value');
+    }
+    function applyVerseSpacing(v) {
+      if (v === 'small' || v === 'large') root.dataset.verseSpacing = v; else delete root.dataset.verseSpacing;
+      markChoice(spaceBtns, v, 'data-value');
+    }
+    function applyColumns(v) {
+      if (v === 'two') root.dataset.columns = 'two'; else delete root.dataset.columns;
+      markChoice(columnBtns, v, 'data-value');
+    }
+    function applyScriptChoice(v) { markChoice(scriptBtns, v, 'data-value'); }
 
     applyFont(readFont());
     applyTheme(readThemeMode());
+    applyLineHeight(readChoice(LINE_KEY, ['compact', 'normal', 'loose'], 'normal'));
+    applyVerseSpacing(readChoice(SPACE_KEY, ['small', 'normal', 'large'], 'normal'));
+    applyColumns(readChoice(COLUMNS_KEY, ['single', 'two'], 'single'));
+    applyScriptChoice(readChoice(SCRIPT_KEY, ['simplified', 'traditional'], 'simplified'));
 
     if (!panel || !toggle) return;
 
@@ -221,6 +259,26 @@
         if (theme === 'light' || theme === 'dark') {
           storageSet(THEME_KEY, theme);
           applyTheme(theme);
+        }
+      } else if (action === 'line-height') {
+        var lh = btn.getAttribute('data-value');
+        if (lh === 'compact' || lh === 'normal' || lh === 'loose') {
+          storageSet(LINE_KEY, lh); applyLineHeight(lh);
+        }
+      } else if (action === 'verse-spacing') {
+        var vs = btn.getAttribute('data-value');
+        if (vs === 'small' || vs === 'normal' || vs === 'large') {
+          storageSet(SPACE_KEY, vs); applyVerseSpacing(vs);
+        }
+      } else if (action === 'columns') {
+        var col = btn.getAttribute('data-value');
+        if (col === 'single' || col === 'two') {
+          storageSet(COLUMNS_KEY, col); applyColumns(col);
+        }
+      } else if (action === 'script') {
+        var sc = btn.getAttribute('data-value');
+        if (sc === 'simplified' || sc === 'traditional') {
+          storageSet(SCRIPT_KEY, sc); window.location.reload();
         }
       }
     });
@@ -428,11 +486,27 @@
     var testSel = document.getElementById('search-testament');
     var bookSel = document.getElementById('search-book');
     if (!testSel || !bookSel) return;
+    function saveFilters() {
+      writeJSON(SEARCH_FILTERS_KEY, { testament: testSel.value, book: bookSel.value });
+    }
+    form.addEventListener('submit', saveFilters);
     testSel.addEventListener('change', function () {
       bookSel.value = '';
+      saveFilters();
       if (typeof form.requestSubmit === 'function') form.requestSubmit();
       else form.submit();
     });
+    if (form.getAttribute('data-filtered') !== '1' && !(new URLSearchParams(location.search).get('q') || '')) {
+      var saved = readJSON(SEARCH_FILTERS_KEY, null);
+      if (saved && typeof saved === 'object') {
+        if (saved.testament === '旧约' || saved.testament === '新约') testSel.value = saved.testament;
+        if (typeof saved.book === 'string' && saved.book) {
+          for (var i = 0; i < bookSel.options.length; i++) {
+            if (bookSel.options[i].value === saved.book) { bookSel.value = saved.book; break; }
+          }
+        }
+      }
+    }
   }
 
   /* ---------- Recent page ---------- */
@@ -863,6 +937,17 @@
         copyText(url).then(function () { setStatus('已复制链接'); }, function () { setStatus('复制失败'); });
       });
     }
+    var copyBtn = document.getElementById('copy-chapter');
+    if (copyBtn) {
+      copyBtn.addEventListener('click', function () {
+        var titleEl = document.querySelector('.chapter-head h1');
+        var title = titleEl ? titleEl.textContent.trim() : document.title;
+        var lines = toArray(document.querySelectorAll('.chapter-text .verse:not(.note) .vt')).map(function (el) {
+          return (el.textContent || '').trim();
+        }).filter(function (t) { return !!t; });
+        copyText(title + '\n\n' + lines.join('\n')).then(function () { setStatus('已复制经文'); }, function () { setStatus('复制失败'); });
+      });
+    }
   }
 
   /* ---------- Bookmarks page ---------- */
@@ -931,14 +1016,107 @@
     render();
   }
 
-  /* ---------- PWA service worker ---------- */
+  /* ---------- PWA: install prompt, updates, service worker ---------- */
+  function showUpdateToast() {
+    if (document.getElementById('sigao-update-toast')) return;
+    var b = document.createElement('button');
+    b.type = 'button'; b.id = 'sigao-update-toast'; b.className = 'btn btn-primary';
+    b.textContent = '发现新版本，点击刷新';
+    b.style.cssText = 'position:fixed;left:50%;bottom:calc(1rem + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:120;box-shadow:var(--shadow-lg);';
+    b.addEventListener('click', function () { window.location.reload(); });
+    if (document.body) document.body.appendChild(b);
+  }
+  function initPWA() {
+    var installBtn = document.getElementById('pwa-install');
+    var deferred = null;
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault(); deferred = e;
+      if (installBtn) installBtn.hidden = false;
+    });
+    window.addEventListener('appinstalled', function () {
+      deferred = null; if (installBtn) installBtn.hidden = true;
+    });
+    if (installBtn) installBtn.addEventListener('click', function () {
+      if (!deferred) { installBtn.hidden = true; return; }
+      try { deferred.prompt(); } catch (e) {}
+      var p = deferred.userChoice;
+      if (p && typeof p.then === 'function') p.then(function () { deferred = null; installBtn.hidden = true; }, function () { deferred = null; installBtn.hidden = true; });
+      else { deferred = null; installBtn.hidden = true; }
+    });
+  }
   function initServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
     var meta = document.querySelector('meta[name="sw-version"]');
     var version = meta ? meta.getAttribute('content') || '' : '';
+    var hadController = !!navigator.serviceWorker.controller;
     window.addEventListener('load', function () {
-      navigator.serviceWorker.register('/sw.js' + (version ? '?v=' + encodeURIComponent(version) : ''), { updateViaCache: 'none' }).catch(function () {});
+      navigator.serviceWorker.register('/sw.js' + (version ? '?v=' + encodeURIComponent(version) : ''), { updateViaCache: 'none' }).then(function (reg) {
+        if (reg.waiting && hadController) showUpdateToast();
+        if (reg.installing) {
+          reg.installing.addEventListener('statechange', function () {
+            if (reg.installing && reg.installing.state === 'installed' && hadController) showUpdateToast();
+          });
+        }
+        reg.addEventListener('updatefound', function () {
+          var nw = reg.installing;
+          if (!nw) return;
+          nw.addEventListener('statechange', function () {
+            if (nw.state === 'installed' && hadController) showUpdateToast();
+          });
+        });
+      }).catch(function () {});
+      navigator.serviceWorker.addEventListener('controllerchange', function () { if (hadController) showUpdateToast(); });
     });
+  }
+  function initScriptConverter() {
+    var root = document.documentElement;
+    if (root.dataset.script !== 'traditional' || window.SigaoZhConvert) return;
+    var meta = document.querySelector('meta[name="sw-version"]');
+    var version = meta ? meta.getAttribute('content') || '' : '';
+    var s = document.createElement('script');
+    s.src = '/assets/zh-convert.js?v=' + encodeURIComponent(version);
+    s.defer = true;
+    s.onerror = function () { root.setAttribute('data-script-ready', '1'); };
+    document.head.appendChild(s);
+    setTimeout(function () { if (root.dataset.script === 'traditional') root.setAttribute('data-script-ready', '1'); }, 5000);
+  }
+  function initDataTransfer() {
+    var exp = document.getElementById('export-data');
+    var imp = document.getElementById('import-data');
+    var file = document.getElementById('import-data-file');
+    if (exp) exp.addEventListener('click', function () {
+      var out = { app: 'sigao', version: 1, exportedAt: new Date().toISOString(), keys: {} };
+      BACKUP_KEYS.forEach(function (k) { var v = storageGet(k); if (v !== null) out.keys[k] = v; });
+      try {
+        var blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        var d = new Date(); var pad = function (n) { return n < 10 ? '0' + n : '' + n; };
+        a.href = url; a.download = 'sigao-backup-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '.json';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { try { URL.revokeObjectURL(url); } catch (e) {} }, 1000);
+      } catch (e) {}
+    });
+    if (imp && file) {
+      imp.addEventListener('click', function () { file.click(); });
+      file.addEventListener('change', function () {
+        var f = file.files && file.files[0]; if (!f) return;
+        var reader = new FileReader();
+        reader.onload = function () {
+          try {
+            var data = JSON.parse(String(reader.result || ''));
+            if (!data || data.app !== 'sigao' || !data.keys || typeof data.keys !== 'object') throw new Error('shape');
+            if (typeof window.confirm === 'function' && !window.confirm('导入会覆盖当前阅读进度、收藏与阅读设置，继续？')) { file.value = ''; return; }
+            BACKUP_KEYS.forEach(function (k) {
+              if (typeof data.keys[k] === 'string') storageSet(k, data.keys[k]);
+            });
+            window.location.reload();
+          } catch (e) { if (typeof window.alert === 'function') window.alert('备份文件格式不正确。'); }
+          file.value = '';
+        };
+        reader.readAsText(f);
+      });
+    }
   }
 
   /* ---------- Back to top ---------- */
@@ -1115,6 +1293,9 @@
 
   function init() {
     initSettings();
+    initScriptConverter();
+    initDataTransfer();
+    initPWA();
     initBookmarkButtons();
     initChapterTools();
     initChapterProgress();

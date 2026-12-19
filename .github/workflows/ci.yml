@@ -24,5 +24,20 @@ jobs:
       - name: Test
         run: go test -race ./...
 
+      - name: JS syntax
+        run: for f in web/static/*.js; do node --check "$f"; done
+
       - name: Build
         run: go build -trimpath -ldflags "-s -w -X main.BuildCommit=${GITHUB_SHA::12} -X main.BuildTree=$(git rev-parse HEAD^{tree})" -o /tmp/sigao ./cmd/sigao && /tmp/sigao version
+
+  perf-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Playwright Chromium
+        run: pip install playwright && playwright install --with-deps chromium
+      - name: Automated speed & health gate (live)
+        run: python3 deploy/perf_gate.py --base https://sigao.app --browser --out /tmp/perf-gate.json

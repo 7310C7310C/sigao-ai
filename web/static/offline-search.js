@@ -25,8 +25,14 @@
     var rawQ = trim(params.get('q') || '');
     var qRunes = Array.from(rawQ);
     if (qRunes.length > MAX_QUERY_RUNES) rawQ = qRunes.slice(0, MAX_QUERY_RUNES).join('');
-    var testament = normalizeTestament(params.get('testament') || '');
-    var book = trim(params.get('book') || '');
+    var savedFilters = null;
+    try { savedFilters = JSON.parse(localStorage.getItem('sigao.searchFilters') || 'null'); } catch (e) {}
+    var testamentParam = params.get('testament');
+    var bookParam = params.get('book');
+    if (testamentParam == null && savedFilters && (savedFilters.testament === '旧约' || savedFilters.testament === '新约')) testamentParam = savedFilters.testament;
+    if (bookParam == null && savedFilters && typeof savedFilters.book === 'string') bookParam = savedFilters.book;
+    var testament = normalizeTestament(testamentParam || '');
+    var book = trim(bookParam || '');
     var pageNum = positiveInt(params.get('page') || '') || 1;
     if (rawQ && location.pathname !== '/search' && navigator.onLine !== false) {
       // Online cold `?q=` visits use the fast server-rendered search page;
@@ -133,6 +139,24 @@
       } else {
         bookSel.value = selectedBook;
       }
+    }
+    function snippetText(text, terms) {
+      var runes = Array.from(text);
+      if (runes.length <= 96) return text;
+      var lower = text.toLowerCase();
+      var first = -1;
+      for (var i = 0; i < terms.length; i++) {
+        var pos = lower.indexOf(terms[i]);
+        if (pos !== -1) {
+          var charPos = Array.from(text.slice(0, pos)).length;
+          if (first === -1 || charPos < first) first = charPos;
+        }
+      }
+      if (first < 0) first = 0;
+      var start = Math.max(0, first - 30);
+      var end = Math.min(runes.length, start + 96);
+      if (end - start < 96) start = Math.max(0, end - 96);
+      return (start > 0 ? '…' : '') + runes.slice(start, end).join('') + (end < runes.length ? '…' : '');
     }
     function appendHighlighted(parent, text, terms) {
       if (!terms.length) {
@@ -288,6 +312,17 @@
         }
         if (ok) matched.push(v);
       }
+      var rankQuery = normalized.toLowerCase();
+      var joinedTerms = terms.join('');
+      if ((rankQuery || joinedTerms) && matched.length > 1) {
+        var ranked = matched.map(function (v, idx) {
+          var low = v[4].toLowerCase();
+          var exact = (rankQuery && low.indexOf(rankQuery) !== -1) || (joinedTerms && low.indexOf(joinedTerms) !== -1);
+          return { v: v, idx: idx, exact: !!exact };
+        });
+        ranked.sort(function (a, b) { if (a.exact !== b.exact) return a.exact ? -1 : 1; return a.idx - b.idx; });
+        matched = ranked.map(function (r) { return r.v; });
+      }
       var total = matched.length;
       if (!total && !bookHits.length) {
         renderNoResults(q);
@@ -349,7 +384,8 @@
           var cite = ' ' + item[1] + (item[2] ? ':' + item[2] : '');
           va.appendChild(create('span', 'hit-cite', ib[1] + cite));
           var hitText = create('span', 'hit-text');
-          appendHighlighted(hitText, item[4], terms);
+          var snippet = snippetText(item[4], terms);
+          appendHighlighted(hitText, snippet, terms);
           va.appendChild(hitText);
           vli.appendChild(va);
           vul.appendChild(vli);

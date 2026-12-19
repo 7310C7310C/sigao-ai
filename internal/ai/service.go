@@ -87,7 +87,28 @@ type generationParams struct {
 	model        string
 	inputHash    string
 	promptHash   string
+	basis        string
 	messages     []chatMessage
+}
+
+func normalizeBasis(basis string) string {
+	switch strings.ToLower(strings.TrimSpace(basis)) {
+	case "scripture", "church":
+		return strings.ToLower(strings.TrimSpace(basis))
+	default:
+		return ""
+	}
+}
+
+func basisPromptNote(basis string) string {
+	switch normalizeBasis(basis) {
+	case "scripture":
+		return "【回答依据】仅依据以下提供的思高圣经经文回答，不引用教会文献或其他检索资料，不要输出 [^N] 引用标记。"
+	case "church":
+		return "【回答依据】优先依据检索到的教会文献与教会训导回答，经文作为对照；请按检索到的文献编号标注引用。"
+	default:
+		return ""
+	}
 }
 
 // NewService creates a Service. cfg.AIMaxConcurrency controls how many
@@ -176,6 +197,13 @@ func cloneResult(r *Result) *Result {
 // share one upstream call. onDelta, when non-nil, receives streamed content
 // fragments from a fresh upstream call (never for cache hits).
 func (s *Service) Generate(ctx context.Context, bookID int64, chapter int, functionType, lang string, force bool, onDelta func(string)) (*Result, error) {
+	return s.GenerateWithBasis(ctx, bookID, chapter, functionType, lang, force, "", onDelta)
+}
+
+// GenerateWithBasis is Generate with an optional answer-basis instruction:
+// "scripture" answers only from the supplied verses (no citation markers),
+// "church" prioritizes retrieved Church documents, and ""/"all" is default.
+func (s *Service) GenerateWithBasis(ctx context.Context, bookID int64, chapter int, functionType, lang string, force bool, basis string, onDelta func(string)) (*Result, error) {
 	if lang == "" {
 		lang = "zh"
 	}
@@ -216,7 +244,12 @@ func (s *Service) Generate(ctx context.Context, bookID int64, chapter int, funct
 	}
 
 	mname := modelName(s.cfg)
-	inputHash := computeInputHash(versesText)
+	basisNote := basisPromptNote(basis)
+	hashInput := versesText
+	if basisNote != "" {
+		hashInput = versesText + "\x00basis:" + basisNote
+	}
+	inputHash := computeInputHash(hashInput)
 	promptHash := computePromptHash(mname, s.cfg.Temperature, s.cfg.TopP, systemTemplate, functionTemplate)
 
 	if !force {
@@ -264,6 +297,9 @@ func (s *Service) Generate(ctx context.Context, bookID int64, chapter int, funct
 	// message so persona/rules actually take effect while function prompts stay
 	// clean and free of duplicated text.
 	userContent := renderPromptTemplate(functionTemplate, versesText, book.Name, chapter)
+	if basisNote != "" {
+		userContent = basisNote + "\n\n" + userContent
+	}
 	if strings.TrimSpace(systemTemplate) != "" {
 		userContent = systemTemplate + "\n\n" + userContent
 	}
@@ -279,6 +315,7 @@ func (s *Service) Generate(ctx context.Context, bookID int64, chapter int, funct
 		model:        mname,
 		inputHash:    inputHash,
 		promptHash:   promptHash,
+		basis:        normalizeBasis(basis),
 		messages:     messages,
 	}
 
@@ -434,6 +471,10 @@ func (s *Service) runGeneration(ctx context.Context, p generationParams, onDelta
 		citations = []model.Citation{}
 	}
 	contentHTML := RenderAnswerHTML(cleanedMD, len(citations)) + RenderCitationsHTML(cleanedMD, citations)
+	if p.basis == "scripture" {
+		citations = []model.Citation{}
+		contentHTML = RenderAnswerHTML(cleanedMD, 0)
+	}
 
 	row := &model.AIResponse{
 		BookID:          p.bookID,

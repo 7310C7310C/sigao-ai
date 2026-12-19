@@ -256,6 +256,7 @@ type aiRequest struct {
 	Lang         string `json:"lang"`
 	Force        bool   `json:"force"`
 	Stream       bool   `json:"stream"`
+	Basis        string `json:"basis"`
 }
 
 // publicCitations keeps the citation metadata needed by API clients and drops
@@ -291,6 +292,10 @@ func (s *Server) handleAIGenerate(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "message": "无效的语言参数"})
 		return
 	}
+	if req.Basis != "" && req.Basis != "all" && req.Basis != "scripture" && req.Basis != "church" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "message": "无效的回答依据"})
+		return
+	}
 
 	ip := requestIP(r)
 	if ok, retry, why := s.allowAI(ip, req.Force); !ok {
@@ -301,7 +306,7 @@ func (s *Server) handleAIGenerate(w http.ResponseWriter, r *http.Request) {
 
 	sse := req.Stream || strings.Contains(r.Header.Get("Accept"), "text/event-stream")
 	if !sse {
-		res, err := s.aiSvc.Generate(r.Context(), req.BookID, req.Chapter, req.FunctionType, req.Lang, req.Force, nil)
+		res, err := s.aiSvc.GenerateWithBasis(r.Context(), req.BookID, req.Chapter, req.FunctionType, req.Lang, req.Force, req.Basis, nil)
 		if err != nil {
 			status, msg := aiErrorInfo(err)
 			if r.Context().Err() != nil {
@@ -374,7 +379,7 @@ func (s *Server) handleAIGenerate(w http.ResponseWriter, r *http.Request) {
 		lastSnapshot = time.Now()
 		lastSnapshotLen = len(raw)
 	}
-	res, err := s.aiSvc.Generate(streamCtx, req.BookID, req.Chapter, req.FunctionType, req.Lang, req.Force, func(text string) {
+	res, err := s.aiSvc.GenerateWithBasis(streamCtx, req.BookID, req.Chapter, req.FunctionType, req.Lang, req.Force, req.Basis, func(text string) {
 		if text == "" {
 			return
 		}

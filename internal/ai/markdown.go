@@ -185,7 +185,7 @@ func RenderCitationsHTML(markdown string, citations []model.Citation) string {
 	for i := range citations {
 		n := i + 1
 		if !useFold || cited[n] {
-			writeCitationItem(&b, n, citations[i])
+			writeCitationItem(&b, n, citations[i], cited[n])
 		} else {
 			more = append(more, n)
 		}
@@ -194,7 +194,7 @@ func RenderCitationsHTML(markdown string, citations []model.Citation) string {
 	if len(more) > 0 {
 		fmt.Fprintf(&b, `<details class="ai-refs-more"><summary>更多检索资料（%d）</summary><ol>`, len(more))
 		for _, n := range more {
-			writeCitationItem(&b, n, citations[n-1])
+			writeCitationItem(&b, n, citations[n-1], false)
 		}
 		b.WriteString(`</ol></details>`)
 	}
@@ -202,7 +202,7 @@ func RenderCitationsHTML(markdown string, citations []model.Citation) string {
 	return b.String()
 }
 
-func writeCitationItem(b *strings.Builder, n int, c model.Citation) {
+func writeCitationItem(b *strings.Builder, n int, c model.Citation, showBack bool) {
 	fmt.Fprintf(b, `<li id="cite-%d" value="%d">`, n, n)
 	parts := make([]string, 0, 5)
 	if v := strings.TrimSpace(c.DocumentTitle); v != "" {
@@ -221,6 +221,9 @@ func writeCitationItem(b *strings.Builder, n int, c model.Citation) {
 		parts = append(parts, `<a href="`+html.EscapeString(u)+`" target="_blank" rel="noopener noreferrer">原文链接</a>`)
 	}
 	b.WriteString(strings.Join(parts, " · "))
+	if showBack {
+		fmt.Fprintf(b, ` <a class="ref-back" href="#ref-%d" aria-label="返回正文引用">↩</a>`, n)
+	}
 	b.WriteString(`</li>`)
 }
 

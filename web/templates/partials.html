@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#f8f2ea" data-sigao-theme>
 <meta name="color-scheme" content="light" data-sigao-theme>
-<style>html{background:#f8f2ea;color-scheme:light}html[data-theme="dark"]{background:#121212;color-scheme:dark}</style>
+<style>html{background:#f8f2ea;color-scheme:light}html[data-theme="dark"]{background:#121212;color-scheme:dark}html[data-script="traditional"]:not([data-script-ready]) body{visibility:hidden}</style>
 <script>{{.Site.BootInline}}</script>
 <meta name="description" content="{{.Site.Description}}">
 <title>{{.Title}}</title>
@@ -56,8 +56,47 @@
         </div>
       </div>
       <div class="setting-group">
+        <p class="setting-label">行距</p>
+        <div class="segmented">
+          <button type="button" data-action="line-height" data-value="compact" aria-pressed="false">紧凑</button>
+          <button type="button" data-action="line-height" data-value="normal" aria-pressed="false">标准</button>
+          <button type="button" data-action="line-height" data-value="loose" aria-pressed="false">宽松</button>
+        </div>
+      </div>
+      <div class="setting-group">
+        <p class="setting-label">段距</p>
+        <div class="segmented">
+          <button type="button" data-action="verse-spacing" data-value="small" aria-pressed="false">小</button>
+          <button type="button" data-action="verse-spacing" data-value="normal" aria-pressed="false">标准</button>
+          <button type="button" data-action="verse-spacing" data-value="large" aria-pressed="false">大</button>
+        </div>
+      </div>
+      <div class="setting-group">
+        <p class="setting-label">分栏</p>
+        <div class="segmented">
+          <button type="button" data-action="columns" data-value="single" aria-pressed="false">单栏</button>
+          <button type="button" data-action="columns" data-value="two" aria-pressed="false">双栏（宽屏）</button>
+        </div>
+      </div>
+      <div class="setting-group">
+        <p class="setting-label">字形</p>
+        <div class="segmented">
+          <button type="button" data-action="script" data-value="simplified" aria-pressed="false">简体</button>
+          <button type="button" data-action="script" data-value="traditional" aria-pressed="false">繁體</button>
+        </div>
+      </div>
+      <div class="setting-group">
+        <p class="setting-label">数据</p>
+        <div class="segmented">
+          <button type="button" id="export-data">导出备份</button>
+          <button type="button" id="import-data">导入备份</button>
+          <input type="file" id="import-data-file" accept="application/json,.json" hidden>
+        </div>
+      </div>
+      <div class="setting-group">
         <p class="setting-label">离线</p>
         <a class="btn btn-ghost settings-offline-link" href="/offline/">离线管理</a>
+        <button type="button" id="pwa-install" class="btn btn-ghost settings-offline-link" hidden style="margin-top:.45rem">安装到桌面</button>
       </div>
     </div>
   </div>

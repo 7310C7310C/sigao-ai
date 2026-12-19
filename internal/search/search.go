@@ -206,7 +206,7 @@ func (idx *Index) SearchFiltered(q string, page, perPage int, filter Filter) Res
 		PerPage: perPage,
 	}
 
-	matched := idx.findVerses(terms, filter)
+	matched := idx.findVerses(terms, query, filter)
 	if len(matched) == 0 {
 		res.Page = 1
 		return res
@@ -237,7 +237,7 @@ func (idx *Index) SearchFiltered(q string, page, perPage int, filter Filter) Res
 			Chapter:   v.Chapter,
 			VerseRef:  v.VerseRef,
 			LineIndex: v.LineIndex,
-			Parts:     highlightParts(v.Text, terms),
+			Parts:     snippetParts(highlightParts(v.Text, terms), 96),
 		})
 	}
 	return res
@@ -293,7 +293,7 @@ func (idx *Index) searchBooks(qLower string, filter Filter) []BookHit {
 }
 
 // findVerses returns matching document indexes in canonical Bible order.
-func (idx *Index) findVerses(terms []string, filter Filter) []int32 {
+func (idx *Index) findVerses(terms []string, queryLower string, filter Filter) []int32 {
 	anchors := make([][]int32, 0, len(terms))
 	for _, term := range terms {
 		p, ok := idx.anchorPostings(term)
@@ -337,8 +337,16 @@ func (idx *Index) findVerses(terms []string, filter Filter) []int32 {
 	}
 
 	sort.SliceStable(matched, func(i, j int) bool {
-		a := &idx.docs[int(matched[i])].verse
-		b := &idx.docs[int(matched[j])].verse
+		aDoc := &idx.docs[int(matched[i])]
+		bDoc := &idx.docs[int(matched[j])]
+		joinedTerms := strings.Join(terms, "")
+		aExact := (queryLower != "" && strings.Contains(aDoc.lower, queryLower)) || (joinedTerms != "" && strings.Contains(aDoc.lower, joinedTerms))
+		bExact := (queryLower != "" && strings.Contains(bDoc.lower, queryLower)) || (joinedTerms != "" && strings.Contains(bDoc.lower, joinedTerms))
+		if aExact != bExact {
+			return aExact
+		}
+		a := &aDoc.verse
+		b := &bDoc.verse
 		if a.BookOrder != b.BookOrder {
 			return a.BookOrder < b.BookOrder
 		}
@@ -410,6 +418,72 @@ func intersectPostings(a, b []int32) []int32 {
 		default:
 			j++
 		}
+	}
+	return out
+}
+
+type snippetRune struct {
+	r rune
+	m bool
+}
+
+// snippetParts keeps only a context window around the first match for very
+// long verses (ellipsis included), so search result previews stay compact.
+// Short verses are returned unchanged.
+func snippetParts(parts []Part, maxRunes int) []Part {
+	if maxRunes <= 0 {
+		return parts
+	}
+	total := 0
+	for _, p := range parts {
+		total += utf8.RuneCountInString(p.Text)
+	}
+	if total <= maxRunes {
+		return parts
+	}
+	rs := make([]snippetRune, 0, total)
+	for _, p := range parts {
+		for _, r := range p.Text {
+			rs = append(rs, snippetRune{r: r, m: p.Match})
+		}
+	}
+	first := 0
+	for i, x := range rs {
+		if x.m {
+			first = i
+			break
+		}
+	}
+	start := first - 30
+	if start < 0 {
+		start = 0
+	}
+	end := start + maxRunes
+	if end > len(rs) {
+		end = len(rs)
+		start = end - maxRunes
+		if start < 0 {
+			start = 0
+		}
+	}
+	out := make([]Part, 0, 8)
+	if start > 0 {
+		out = append(out, Part{Text: "…"})
+	}
+	for i := start; i < end; {
+		j := i + 1
+		for j < end && rs[j].m == rs[i].m {
+			j++
+		}
+		var b strings.Builder
+		for _, x := range rs[i:j] {
+			b.WriteRune(x.r)
+		}
+		out = append(out, Part{Text: b.String(), Match: rs[i].m})
+		i = j
+	}
+	if end < len(rs) {
+		out = append(out, Part{Text: "…"})
 	}
 	return out
 }

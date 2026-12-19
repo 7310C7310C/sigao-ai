@@ -117,7 +117,7 @@ func (b *Builder) Build(ctx context.Context) (BuildResult, error) {
 			}
 			continue
 		}
-		compress := strings.HasSuffix(name, ".css") || strings.HasSuffix(name, ".js") || strings.HasSuffix(name, ".svg")
+		compress := strings.HasSuffix(name, ".css") || strings.HasSuffix(name, ".js") || strings.HasSuffix(name, ".svg") || strings.HasSuffix(name, ".json")
 		if err := out.write(filepath.Join("assets", name), content, compress); err != nil {
 			return BuildResult{}, err
 		}
@@ -180,6 +180,7 @@ func (b *Builder) Build(ctx context.Context) (BuildResult, error) {
 	// management variants never change the four visible labels.
 	aiFunctions := defaultAIFunctions()
 	bookVersions := make(map[string]string, len(activeBooks))
+	bookNames := make(map[string]string, len(activeBooks))
 	bookPagePaths := make(map[string][]string, len(activeBooks))
 	for i, bk := range books {
 		chapters, err := b.st.Chapters(ctx, bk.ID)
@@ -241,6 +242,7 @@ func (b *Builder) Build(ctx context.Context) (BuildResult, error) {
 		bookPagePaths[bk.Slug] = bookPaths
 		offlineVersion := bookContentHash(contentHash)
 		bookVersions[bk.Slug] = offlineVersion
+		bookNames[bk.Slug] = bk.Name
 		bp := render.BookPage{
 			Site:           site,
 			Title:          fmt.Sprintf("%s · 思高小助手", bk.Name),
@@ -308,6 +310,8 @@ func (b *Builder) Build(ctx context.Context) (BuildResult, error) {
 		site.AssetOfflineJS,
 		site.AssetOfflineSiteJS,
 		site.AssetOfflineSearchJS,
+		"/assets/zh-convert.js?v=" + site.AssetVersion,
+		"/assets/zh-s2t.json?v=" + site.AssetVersion,
 		"/assets/favicon.svg?v=" + site.AssetVersion,
 		"/assets/apple-touch-icon.png?v=" + site.AssetVersion,
 		"/assets/manifest.webmanifest?v=" + site.AssetVersion,
@@ -315,7 +319,7 @@ func (b *Builder) Build(ctx context.Context) (BuildResult, error) {
 		"/assets/icon-512.png?v=1",
 	}
 	siteVersion := siteContentVersion(bookVersions, indexBytes)
-	manifestBytes, err := buildOfflineManifest(name, siteVersion, "site-content-v1", searchIndexURL, bundleURL, int64(len(bundleBytes)), site.CSP, manifestAssets, manifestPages, bookVersions, bookBundles)
+	manifestBytes, err := buildOfflineManifest(name, siteVersion, "site-content-v1", searchIndexURL, bundleURL, int64(len(bundleBytes)), site.CSP, manifestAssets, manifestPages, bookVersions, bookNames, bookBundles)
 	if err != nil {
 		return BuildResult{}, fmt.Errorf("offline manifest: %w", err)
 	}

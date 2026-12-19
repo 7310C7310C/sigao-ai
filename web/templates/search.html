@@ -14,7 +14,7 @@
         <p class="page-desc">输入书卷名或经文关键词，查找相关书卷与经文。</p>
       </header>
 
-      <form class="search-form" action="/search" method="get" role="search">
+      <form class="search-form" action="/search" method="get" role="search" data-filtered="{{if .Filtered}}1{{else}}0{{end}}">
         <div class="search-row">
           <label class="sr-only" for="search-q">搜索书卷或经文</label>
           <input id="search-q" type="search" name="q" value="{{.Query}}" placeholder="例如：创世纪、宽恕、爱人如己" autocomplete="off" enterkeyhint="search">

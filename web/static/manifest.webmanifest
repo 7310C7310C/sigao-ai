@@ -8,6 +8,11 @@
   "display": "standalone",
   "background_color": "#f8f2ea",
   "theme_color": "#7c1f2d",
+  "shortcuts": [
+    {"name": "搜索圣经", "short_name": "搜索", "url": "/search", "icons": [{"src": "/assets/icon-192.png?v=1", "sizes": "192x192", "type": "image/png"}]},
+    {"name": "最近阅读", "short_name": "最近", "url": "/recent/", "icons": [{"src": "/assets/icon-192.png?v=1", "sizes": "192x192", "type": "image/png"}]},
+    {"name": "我的收藏", "short_name": "收藏", "url": "/bookmarks/", "icons": [{"src": "/assets/icon-192.png?v=1", "sizes": "192x192", "type": "image/png"}]}
+  ],
   "icons": [
     {"src": "/assets/icon-192.png?v=1", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
     {"src": "/assets/icon-512.png?v=1", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
