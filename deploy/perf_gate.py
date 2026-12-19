@@ -13,6 +13,7 @@ import statistics
 import sys
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 PAGES = [
     ("home", "/"), ("book", "/book/genesis/"), ("chapter-short", "/book/genesis/1/"),
@@ -28,6 +29,16 @@ ASSET_LIMITS = [
     ("boot.js.gz", 700), ("offline.js.gz", 6500), ("offline-site.js.gz", 9500),
     ("offline-search.js.gz", 5500), ("zh-convert.js.gz", 2500),
 ]
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+def base_parts(base):
+    u = urlsplit(base)
+    return u.scheme.lower(), (u.hostname or "").lower()
+
+
+def is_local_base(base):
+    return base_parts(base)[1] in LOCAL_HOSTS
 
 
 def scan_release(root, fails):
@@ -86,7 +97,7 @@ def http_checks(base, strict, fails):
             return http.client.HTTPSConnection(hostname, port, timeout=15, context=ssl.create_default_context())
         return http.client.HTTPConnection(hostname, port, timeout=15)
 
-    is_local = hostname in ("127.0.0.1", "localhost", "::1")
+    is_local = is_local_base(base)
     out = {"pages": {}, "ttfb_ms": {}, "topology": "local" if is_local else "remote"}
     conn = connect()
     static_times, search_times = [], []
@@ -157,8 +168,7 @@ def browser_checks(base, strict, fails):
     except Exception as e:
         print("SKIP browser: playwright not installed:", e)
         return {"skipped": "playwright not installed"}
-    host = base.split("://", 1)[-1].split("/", 1)[0].split(":", 1)[0]
-    is_local = host in ("127.0.0.1", "localhost", "::1")
+    is_local = is_local_base(base)
     if strict:
         lcp_limits = {"desktop": 500 if is_local else 300, "mobile": 1500 if is_local else 1000}
     else:
@@ -244,11 +254,41 @@ def main():
     ap.add_argument("--http-only", action="store_true")
     ap.add_argument("--release-only", action="store_true")
     ap.add_argument("--browser", action="store_true")
-    ap.add_argument("--strict", action="store_true", help="strict budgets (median LCP https 300/1000ms or local stage 500/1500ms, max CLS=0, TTFB https 1/20ms or local stage 3/75ms, HTML budgets)")
+    ap.add_argument("--strict", action="store_true", help="strict budgets; production HTTPS uses LCP 300/1000ms, CLS=0, TTFB 1/20ms; local CI stage uses 500/1500ms, CLS=0, 3/75ms")
+    ap.add_argument("--profile", choices=["auto", "local-ci", "production"], default="auto",
+                    help="production requires non-local HTTPS + browser + release-dir; local-ci requires local HTTP; auto infers from strict/base")
     ap.add_argument("--out", default="")
     args = ap.parse_args()
+    scheme, hostname = base_parts(args.base)
+    local = hostname in LOCAL_HOSTS
+    profile = args.profile
+    if profile == "auto":
+        if args.strict:
+            profile = "local-ci" if local else "production"
+        else:
+            profile = "relaxed"
+    if profile == "production":
+        if scheme != "https" or local:
+            ap.error("--profile production requires a non-local HTTPS base URL")
+        if not args.strict or not args.browser or args.http_only or args.release_only:
+            ap.error("--profile production requires --strict --browser (no --http-only/--release-only)")
+        if not args.release_dir:
+            ap.error("--profile production requires --release-dir for release budgets")
+    elif profile == "local-ci":
+        if scheme != "http" or not local:
+            ap.error("--profile local-ci requires a local HTTP base URL")
+        if not args.strict or not args.browser or args.http_only or args.release_only:
+            ap.error("--profile local-ci requires --strict --browser (no --http-only/--release-only)")
+        if not args.release_dir:
+            ap.error("--profile local-ci requires --release-dir for release budgets")
+    elif profile == "relaxed":
+        args.strict = False
     fails = []
-    result = {"base": args.base, "strict": args.strict, "release": {}, "http": {}, "browser": {}}
+    result = {
+        "base": args.base, "strict": args.strict, "profile": profile,
+        "topology": "local" if local else "remote",
+        "release": {}, "http": {}, "browser": {},
+    }
     if args.release_dir:
         result["release"] = scan_release(args.release_dir, fails)
     if not args.release_only:

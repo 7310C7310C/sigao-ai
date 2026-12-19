@@ -78,7 +78,9 @@ n=$(curl -sS -D - -o /dev/null --max-time 10 "$BASE/admin/login" | grep -ci '^x-
 [ "$n" = "1" ] && ok "admin noindex header" || bad "admin noindex header"
 
 if [ -d /var/www/sigao/current ] && command -v python3 >/dev/null 2>&1; then
-  if python3 "$(dirname "$0")/perf_gate.py" --base "$BASE" --release-dir /var/www/sigao/current --http-only --strict >/tmp/sigao_perf_gate.json 2>&1; then ok "perf gate (release+http+strict)"; else bad "perf gate (see /tmp/sigao_perf_gate.json)"; fi
+  perf_out="${SIGAO_PERF_GATE_OUT:-/tmp/sigao_perf_gate.json}"
+  perf_log="${SIGAO_PERF_GATE_LOG:-/tmp/sigao_perf_gate.log}"
+  if python3 "$(dirname "$0")/perf_gate.py" --base "$BASE" --release-dir /var/www/sigao/current --profile production --browser --strict --out "$perf_out" >"$perf_log" 2>&1; then ok "perf gate (release+http+browser strict production)"; else bad "perf gate (see $perf_log $perf_out)"; fi
 fi
 
 if [ "$fail" -ne 0 ]; then echo "SMOKE FAILED"; exit 1; fi

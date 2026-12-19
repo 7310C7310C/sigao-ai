@@ -19,4 +19,4 @@ fmt:
 RELEASE_DIR ?= /var/www/sigao/current
 
 perf-gate:
-	python3 deploy/perf_gate.py --base https://sigao.app --release-dir "$(RELEASE_DIR)" --browser --strict
+	python3 deploy/perf_gate.py --base https://sigao.app --release-dir "$(RELEASE_DIR)" --profile production --browser --strict

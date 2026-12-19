@@ -65,4 +65,4 @@ jobs:
       - name: Automated speed & health gate (candidate release + local staging, strict)
         env:
           SIGAO_CI_DIR: ${{ runner.temp }}/sigao-ci
-        run: python3 deploy/perf_gate.py --base http://127.0.0.1:18081 --release-dir "$SIGAO_CI_DIR/static/current" --browser --strict --out /tmp/perf-gate.json
+        run: python3 deploy/perf_gate.py --base http://127.0.0.1:18081 --release-dir "$SIGAO_CI_DIR/static/current" --profile local-ci --browser --strict --out /tmp/perf-gate.json

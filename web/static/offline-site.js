@@ -59,9 +59,10 @@
     var currentBookVersions = {};
     var currentBookNames = {};
     var currentAssetsKey = '';
-    var lastUsage = Number(storageGet('sigao.offline.usage.v1')) || 0;
-    var storageText = lastUsage ? ' · 占用约 ' + formatBytes(lastUsage) : '';
-    var storagePollSeq = 0;
+    var raw = Number(storageGet('sigao.offline.used'));
+    var used = isFinite(raw) && raw > 0 ? raw : 0;
+    var storageText = used ? ' · 占用约 ' + formatBytes(used) : '';
+    var pollSeq = 0;
     var deltaSlugs = [];
     var bookBusySlug = '';
     var bookMessage = '';
@@ -153,23 +154,30 @@
       if (n >= 1024) return Math.round(n / 1024) + ' KB';
       return n + ' B';
     }
-    function refreshStorageEstimate() {
+    function resetUsage() {
+      storageRemove('sigao.offline.used');
+      used = 0;
+      storageText = '';
+      pollSeq++;
+    }
+    function refreshUsage() {
       if (!navigator.storage || typeof navigator.storage.estimate !== 'function') return;
       navigator.storage.estimate().then(function (est) {
-        if (!est || !(est.usage > 0)) return;
-        if (lastUsage && est.usage > lastUsage * 1.3) return;
-        lastUsage = est.usage;
+        if (!est || !isFinite(est.usage) || !(est.usage > 0)) return;
+        if (used && downloaded && siteMeta && siteMeta.updatedAt &&
+            Date.now() - siteMeta.updatedAt < 6e4 && est.usage > used * 1.3) return;
+        used = est.usage;
         storageText = ' · 占用约 ' + formatBytes(est.usage);
-        storageSet('sigao.offline.usage.v1', String(est.usage));
+        storageSet('sigao.offline.used', String(est.usage));
         if (state === 'idle' && downloaded) render();
       }).catch(function () {});
     }
-    function scheduleStorageRefresh() {
-      var seq = ++storagePollSeq, n = 0;
+    function pollUsage() {
+      var seq = ++pollSeq, n = 0;
       (function tick() {
-        if (seq !== storagePollSeq) return;
-        if (state === 'idle' && downloaded) refreshStorageEstimate();
-        if (++n < 25) setTimeout(tick, n < 5 ? 600 : 2000);
+        if (seq !== pollSeq) return;
+        if (state === 'idle' && downloaded) refreshUsage();
+        if (++n < 35) setTimeout(tick, n < 5 ? 600 : 2e3);
       })();
     }
     function adoptSiteVersion(pointer) {
@@ -504,6 +512,7 @@
         return prunePackageAssets('', '');
       }).then(function () {
         storageRemove(SITE_KEY);
+        resetUsage();
       });
     }
     function refresh() {
@@ -515,6 +524,7 @@
           downloaded = false;
           siteMeta = null;
           storageRemove(SITE_KEY);
+          resetUsage();
           return cleanupStaleSiteCaches('').then(function () {
             return prunePackageAssets('', '');
           }).then(function () {
@@ -533,7 +543,7 @@
             adoptSiteVersion(pointer);
             writeJSON(SITE_KEY, pointer);
             render();
-            scheduleStorageRefresh();
+            pollUsage();
             return;
           }
           downloaded = false;
@@ -672,6 +682,7 @@
       downloaded = false;
       siteMeta = null;
       storageRemove(SITE_KEY);
+      resetUsage();
       lastError = cancelled ? '已取消下载，未保留不完整内容。' : (quota ? '存储空间不足，无法下载全站离线包。' : '下载全站离线包失败，请检查网络后重试。');
       lastIsError = !cancelled;
       render();
@@ -688,7 +699,7 @@
       var manifestAssetsKey = '';
       var incrementalSlugs = null;
       deltaSlugs = [];
-      storagePollSeq += 1;
+      pollSeq++;
       state = 'downloading';
       phase = 'manifest';
       progress = { done: 0, total: 0 };
@@ -926,7 +937,7 @@
             render();
             cleanupStaleSiteCaches(targetCacheName).then(function () {
               return prunePackageAssets(pointer.manifestURL, pointer.indexURL);
-            }).then(scheduleStorageRefresh).catch(scheduleStorageRefresh);
+            }).then(pollUsage).catch(pollUsage);
           });
         });
       }).catch(function (err) {
@@ -955,6 +966,7 @@
         return prunePackageAssets('', '');
       }).then(function () {
         storageRemove(SITE_KEY);
+        resetUsage();
         downloaded = false;
         siteMeta = null;
         state = 'idle';

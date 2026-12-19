@@ -84,9 +84,13 @@
         }
       }).catch(function () {}).then(function () { checking = false; });
     }
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (!hadController) return;
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', maybeNotify, { once: true });
+      else maybeNotify();
+    });
     window.addEventListener('load', function () {
       navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(function () {});
-      navigator.serviceWorker.addEventListener('controllerchange', function () { if (hadController) maybeNotify(); });
     });
   }
 
