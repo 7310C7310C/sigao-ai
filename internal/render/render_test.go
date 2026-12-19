@@ -430,9 +430,14 @@ func TestPublicHeadSEOAndAssets(t *testing.T) {
 		t.Error("book page missing intro source/update metadata")
 	}
 	chapterHTML, _ := r.RenderBytes("chapter.html", render.ChapterPage{Site: site, Title: "章", Book: book, Chapter: 1, Verses: []model.Verse{{LineIndex: 1, VerseRef: "1", Text: "起初"}}})
-	for _, want := range []string{`id="share-chapter"`, `id="copy-chapter"`, `id="chapter-jump"`, `id="ai-citation-note"`, `id="ai-basis"`, `id="ai-retry"`, `data-chapter-count="50"`} {
+	for _, want := range []string{`id="share-chapter"`, `id="chapter-jump"`, `id="ai-citation-note"`, `id="ai-basis"`, `id="ai-retry"`, `data-chapter-count="50"`} {
 		if !strings.Contains(string(chapterHTML), want) {
 			t.Errorf("chapter page missing %q", want)
+		}
+	}
+	for _, gone := range []string{`id="copy-chapter"`, "复制经文"} {
+		if strings.Contains(string(chapterHTML), gone) {
+			t.Errorf("chapter page still contains removed %q", gone)
 		}
 	}
 	if strings.Contains(string(chapterHTML), "ai-copy") {

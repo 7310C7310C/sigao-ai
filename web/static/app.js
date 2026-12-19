@@ -889,7 +889,7 @@
     });
   }
 
-  /* ---------- Chapter tools: copy / share / chapter jump ---------- */
+  /* ---------- Chapter tools: share / chapter jump ---------- */
   function initChapterTools() {
     var root = document.querySelector('main[data-book-slug][data-chapter]');
     if (!root) return;
@@ -936,17 +936,6 @@
           return;
         }
         copyText(url).then(function () { setStatus('已复制链接'); }, function () { setStatus('复制失败'); });
-      });
-    }
-    var copyBtn = document.getElementById('copy-chapter');
-    if (copyBtn) {
-      copyBtn.addEventListener('click', function () {
-        var titleEl = document.querySelector('.chapter-head h1');
-        var title = titleEl ? titleEl.textContent.trim() : document.title;
-        var lines = toArray(document.querySelectorAll('.chapter-text .verse:not(.note) .vt')).map(function (el) {
-          return (el.textContent || '').trim();
-        }).filter(function (t) { return !!t; });
-        copyText(title + '\n\n' + lines.join('\n')).then(function () { setStatus('已复制经文'); }, function () { setStatus('复制失败'); });
       });
     }
   }
