@@ -81,6 +81,23 @@ nginx -t && systemctl reload nginx
 
 nginx 默认请求体限制 8KB（`/admin/` 单独 40MB，`/api/` 8KB + 限流，`/search` 限流）。切换后运行 `deploy/verify.sh https://sigao.app`，再手工验证：真实 AI 生成（SSE 流 + 缓存命中）、后台登录/CSRF/导入页、`/search`、HSTS/CSP/cookie flags 及 10MB POST 返回 413。
 
+### 4.1 CSP boot hash 双 hash 过渡（boot.js 变更时必做）
+
+`web/static/boot.js` 以内联 `<script>` 输出，CSP 通过 sha256 放行。若候选与生产当前 boot hash 不同，不能先单侧切换（新页面配旧 hash 或旧页面配新 hash 都会被 CSP 拦截）：
+
+```bash
+HASH=$(python3 -c "import base64,hashlib; print(base64.b64encode(hashlib.sha256(open('web/static/boot.js','rb').read()).digest()).decode())")
+# 1) 检查仓库配置已收敛到新 hash（app/locations 各 5 处公开 CSP）
+grep -c "sha256-$HASH" deploy/nginx-sigao.app.conf deploy/nginx-sigao.locations.conf
+# 2) 生产活动配置若尚未含新 hash：只对公开 CSP（form-action 'self' 的 5 行）在旧 hash 后追加 'sha256-$HASH'，
+#    保留旧 hash 过渡，然后 nginx -t && systemctl reload nginx
+# 3) 安装新二进制 → sigao build → verify.sh 全量 production strict 通过并归档
+# 4) 确认稳定后 install -m 0644 deploy/nginx-sigao.app.conf /etc/nginx/sites-available/sigao.app
+#    并 nginx -t && systemctl reload nginx（收敛为仅新 hash）；locations.conf 同步提交但不直接安装
+```
+
+回滚静态 release 时同样要求 nginx CSP 与目标 release 的 boot hash 匹配：回滚前恢复部署前备份的 nginx 配置，或临时把旧 boot hash 加回公开 CSP 后再切 `current`。
+
 ## 4b. 验收后清理旧站（仅在 verify + 真实 AI/后台验证通过后）
 
 ```bash

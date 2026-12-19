@@ -958,7 +958,44 @@
     var list = document.getElementById('bookmarks-list');
     if (!list) return;
     var clearBtn = document.getElementById('bookmarks-clear');
+    var renderSeq = 0;
+    function makeCard(item, token) {
+      var card = document.createElement('article');
+      card.className = 'bookmark-item';
+      var main = document.createElement('div');
+      main.className = 'bookmark-main';
+      var a = document.createElement('a');
+      a.className = 'bookmark-link';
+      a.href = item.path + '#v-' + item.line;
+      var cite = document.createElement('span');
+      cite.className = 'bookmark-cite';
+      cite.textContent = (item.bookName || '经文') + ' 第 ' + item.chapter + ' 章' + (item.verseRef ? ' · 第 ' + item.verseRef + ' 节' : '');
+      var text = document.createElement('span');
+      text.className = 'bookmark-text';
+      text.textContent = item.text;
+      a.appendChild(cite);
+      a.appendChild(text);
+      main.appendChild(a);
+      var meta = document.createElement('p');
+      meta.className = 'bookmark-meta';
+      meta.textContent = '收藏于 ' + relativeTime(item.ts);
+      main.appendChild(meta);
+      var remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'bookmark-remove';
+      remove.textContent = '取消';
+      remove.setAttribute('aria-label', '取消收藏 ' + cite.textContent);
+      remove.addEventListener('click', function () {
+        if (token !== renderSeq) return;
+        toggleBookmark(item);
+        render();
+      });
+      card.appendChild(main);
+      card.appendChild(remove);
+      return card;
+    }
     function render() {
+      var token = ++renderSeq;
       var items = getBookmarks();
       if (!items.length) {
         if (!list.querySelector('.recent-empty')) {
@@ -973,40 +1010,20 @@
       }
       while (list.firstChild) list.removeChild(list.firstChild);
       if (clearBtn) clearBtn.hidden = false;
-      items.forEach(function (item) {
-        var card = document.createElement('article');
-        card.className = 'bookmark-item';
-        var main = document.createElement('div');
-        main.className = 'bookmark-main';
-        var a = document.createElement('a');
-        a.className = 'bookmark-link';
-        a.href = item.path + '#v-' + item.line;
-        var cite = document.createElement('span');
-        cite.className = 'bookmark-cite';
-        cite.textContent = (item.bookName || '经文') + ' 第 ' + item.chapter + ' 章' + (item.verseRef ? ' · 第 ' + item.verseRef + ' 节' : '');
-        var text = document.createElement('span');
-        text.className = 'bookmark-text';
-        text.textContent = item.text;
-        a.appendChild(cite);
-        a.appendChild(text);
-        main.appendChild(a);
-        var meta = document.createElement('p');
-        meta.className = 'bookmark-meta';
-        meta.textContent = '收藏于 ' + relativeTime(item.ts);
-        main.appendChild(meta);
-        var remove = document.createElement('button');
-        remove.type = 'button';
-        remove.className = 'bookmark-remove';
-        remove.textContent = '取消';
-        remove.setAttribute('aria-label', '取消收藏 ' + cite.textContent);
-        remove.addEventListener('click', function () {
-          toggleBookmark(item);
-          render();
-        });
-        card.appendChild(main);
-        card.appendChild(remove);
-        list.appendChild(card);
-      });
+      var index = 0;
+      function appendBatch(size) {
+        if (token !== renderSeq) return;
+        var end = Math.min(items.length, index + size);
+        var frag = document.createDocumentFragment();
+        for (; index < end; index++) frag.appendChild(makeCard(items[index], token));
+        list.appendChild(frag);
+        if (index < items.length) {
+          var next = function () { appendBatch(60); };
+          if (window.requestIdleCallback) window.requestIdleCallback(next, { timeout: 50 });
+          else setTimeout(next, 16);
+        }
+      }
+      appendBatch(30);
     }
     if (clearBtn) {
       clearBtn.addEventListener('click', function () {
@@ -1202,6 +1219,7 @@
     initAILoader();
     initLazyPrefetch();
     initKeyboardNav();
+    try { window.dispatchEvent(new Event('sigao:app-ready')); } catch (e) {}
   }
 
   if (document.readyState === 'loading') {

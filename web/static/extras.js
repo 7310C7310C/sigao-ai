@@ -2,6 +2,15 @@
   'use strict';
   var KEYS = ['sigao.theme', 'sigao.fontSize', 'sigao.lineHeight', 'sigao.verseSpacing', 'sigao.columns', 'sigao.script', 'sigao.progress.v2', 'sigao.history.v2', 'sigao.bookmarks.v1', 'sigao.searchFilters'];
 
+  var PANEL_CSS = '.settings-offline-link{width:100%;text-decoration:none;}.settings-panel{position:absolute;top:calc(100% + 6px);right:.4rem;z-index:70;width:min(19rem,calc(100vw - 1.25rem));max-height:calc(100vh - 5rem);overflow-y:auto;padding:.9rem;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow-lg);opacity:0;transform:translateY(-6px);pointer-events:none;transition:opacity .16s ease,transform .16s ease;}.settings-panel.is-open{opacity:1;transform:none;pointer-events:auto;}.setting-group + .setting-group{margin-top:.8rem;}.setting-label{margin:0 0 .35rem;font-size:.78rem;font-weight:700;letter-spacing:.06em;color:var(--muted);}.segmented{display:flex;gap:.35rem;}.segmented button{flex:1;min-height:44px;padding:.25rem .4rem;border:1px solid var(--line);border-radius:9px;background:var(--paper);color:var(--ink);font:inherit;font-size:.84rem;cursor:pointer;transition:background-color .16s ease,border-color .16s ease,color .16s ease,transform .16s ease;}.segmented button:active{transform:translateY(1px);}.segmented button:hover{border-color:var(--accent-text);color:var(--accent-text);}.segmented button.is-active{background:var(--accent);border-color:var(--accent);color:var(--accent-contrast);font-weight:700;}@media print{.site-header,.back-to-top,.skip-link,.settings-panel,.chapter-nav,.chapter-share,.ai-actions,.ai-panel,.breadcrumb,.chapter-back,.noscript-note,.offline-book,.download-progress,.verse-mark-popover{display:none !important;}body{background:#fff;color:#000;display:block;}.container{max-width:none;padding:0;}.chapter-page{max-width:none;}a{color:#000;text-decoration:none;}.verse{break-inside:avoid;}.verse .vt{font-size:12pt;}}';
+  function injectPanelCSS() {
+    if (document.getElementById('sigao-panel-css')) return;
+    var st = document.createElement('style');
+    st.id = 'sigao-panel-css';
+    st.textContent = PANEL_CSS;
+    document.head.appendChild(st);
+  }
+
   function injectSettings() {
     var panel = document.getElementById('settings-panel');
     if (!panel || panel.querySelector('[data-action="line-height"]')) return;
@@ -149,13 +158,21 @@
   }
 
   window.SigaoExtras = { showUpdateToast: showUpdateToast };
+  var convertStarted = false;
+  function startConverter() {
+    if (convertStarted) return;
+    convertStarted = true;
+    initScriptConverter();
+  }
+  window.addEventListener('sigao:app-ready', startConverter);
   function init() {
+    injectPanelCSS();
     injectSettings();
     initPWA();
     initServiceWorker();
     initDataTransfer();
-    if (document.readyState === 'complete') initScriptConverter();
-    else document.addEventListener('DOMContentLoaded', initScriptConverter, { once: true });
+    if (document.readyState === 'complete') startConverter();
+    else document.addEventListener('DOMContentLoaded', startConverter, { once: true });
   }
   init();
 })();

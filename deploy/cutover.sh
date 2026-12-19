@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Cut nginx over to the new static+Go site. Run from repo root as root.
 # Keeps a backup of the previous nginx config for pre-cleanup rollback.
+# NOTE: installs the config with the current boot hash; for routine releases
+# when boot.js changed, follow the dual-hash transition in deploy/DEPLOY.md §4.1.
 set -euo pipefail
 BACKUP_DIR="${BACKUP_DIR:-/root/archive/sigao-legacy-20261215}"
 install -d -m 0700 "$BACKUP_DIR"

@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  var chars = {}, phrases = {}, maxPhrase = 0, loaded = false, started = false;
+  var chars = {}, phraseIndex = {}, loaded = false, started = false;
 
   function version() {
     var m = document.querySelector('meta[name="sw-version"]');
@@ -11,24 +11,29 @@
   }
   function convertString(input) {
     if (!loaded || !input || (input.indexOf('\n') !== -1 && input.length > 5000)) return input;
-    var runes = Array.from(input);
     var out = '';
-    for (var i = 0; i < runes.length;) {
+    for (var i = 0; i < input.length;) {
+      var code = input.charCodeAt(i);
+      var ch = input.charAt(i);
+      if (code >= 0xD800 && code <= 0xDBFF && i + 1 < input.length) ch += input.charAt(i + 1);
+      var list = phraseIndex[ch];
       var matched = false;
-      if (maxPhrase > 1) {
-        var maxLen = Math.min(maxPhrase, runes.length - i);
-        for (var n = maxLen; n >= 2; n--) {
-          var key = runes.slice(i, i + n).join('');
-          if (Object.prototype.hasOwnProperty.call(phrases, key)) {
-            out += phrases[key]; i += n; matched = true; break;
+      if (list) {
+        var offset = i + ch.length;
+        for (var j = 0; j < list.length; j += 2) {
+          var suffix = list[j];
+          if (input.startsWith(suffix, offset)) {
+            out += list[j + 1];
+            i = offset + suffix.length;
+            matched = true;
+            break;
           }
         }
       }
-      if (!matched) {
-        var ch = runes[i];
-        out += Object.prototype.hasOwnProperty.call(chars, ch) ? chars[ch] : ch;
-        i++;
-      }
+      if (matched) continue;
+      var mapped = chars[ch];
+      out += mapped === undefined ? ch : mapped;
+      i += ch.length;
     }
     return out;
   }
@@ -99,21 +104,31 @@
     });
     obs.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['placeholder', 'title', 'aria-label', 'alt'] });
   }
+  function applyDict(data) {
+    if (!data || typeof data !== 'object' || !data.c || typeof data.c !== 'object') throw new Error('dict');
+    chars = data.c;
+    phraseIndex = data.p && typeof data.p === 'object' ? data.p : {};
+    loaded = true;
+    convertDocument();
+  }
   function start() {
     if (started) return;
     started = true;
+    var dictPromise = window.__sigaoZhDict;
+    if (dictPromise) {
+      dictPromise.then(function (data) {
+        applyDict(data);
+      }).catch(function () {
+        loaded = false; chars = {}; phraseIndex = {};
+        reveal();
+      });
+      return;
+    }
     fetch('/assets/zh-s2t.json?v=' + encodeURIComponent(version()), { credentials: 'same-origin' }).then(function (res) {
       if (!res || !res.ok) throw new Error('dict');
       return res.json();
-    }).then(function (data) {
-      chars = data && data.c && typeof data.c === 'object' ? data.c : {};
-      phrases = data && data.p && typeof data.p === 'object' ? data.p : {};
-      maxPhrase = 0;
-      Object.keys(phrases).forEach(function (k) { if (k.length > maxPhrase) maxPhrase = k.length; });
-      loaded = true;
-      convertDocument();
-    }).catch(function () {
-      loaded = false; chars = {}; phrases = {};
+    }).then(applyDict).catch(function () {
+      loaded = false; chars = {}; phraseIndex = {};
       reveal();
     });
   }

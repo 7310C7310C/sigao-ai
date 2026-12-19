@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 """Unit tests for perf_gate URL/profile/browser-result guards."""
+import base64
+import hashlib
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -87,6 +90,23 @@ class PerfGateGuardTests(unittest.TestCase):
         fails = []
         pg.validate_browser_result(full_browser_result(1), fails, strict=True)
         self.assertTrue(fails)
+
+    def test_deploy_nginx_boot_csp_hash_matches_boot_js(self):
+        root = Path(__file__).resolve().parent.parent
+        boot = (root / "web" / "static" / "boot.js").read_bytes()
+        digest = base64.b64encode(hashlib.sha256(boot).digest()).decode()
+        for name in ("nginx-sigao.app.conf", "nginx-sigao.locations.conf"):
+            text = (root / "deploy" / name).read_text(encoding="utf-8")
+            public_lines = [
+                line for line in text.splitlines()
+                if "Content-Security-Policy" in line and "form-action 'self'" in line
+            ]
+            self.assertGreaterEqual(len(public_lines), 5, msg=name)
+            for line in public_lines:
+                m = re.search(r"script-src[^;]*", line)
+                self.assertIsNotNone(m, msg=name)
+                hashes = re.findall(r"sha256-([A-Za-z0-9+/=]+)", m.group(0))
+                self.assertEqual(hashes, [digest], msg=f"{name}: {m.group(0)}")
 
 
 if __name__ == "__main__":

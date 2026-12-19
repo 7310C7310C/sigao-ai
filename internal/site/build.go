@@ -97,7 +97,7 @@ func (b *Builder) Build(ctx context.Context) (BuildResult, error) {
 		if err != nil {
 			return err
 		}
-		if err := out.write(rel, html, true); err != nil {
+		if err := out.write(rel, minifyHTML(html), true); err != nil {
 			return err
 		}
 		pages++
