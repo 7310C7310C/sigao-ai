@@ -66,27 +66,27 @@
   function initServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
     var hadController = !!navigator.serviceWorker.controller;
-    var notified = false;
-    function notifyUpdate() {
-      if (notified) return;
-      notified = true;
-      hadController = true;
-      if (window.SigaoExtras && typeof window.SigaoExtras.showUpdateToast === 'function') window.SigaoExtras.showUpdateToast();
+    var notified = false, checking = false;
+    function maybeNotify() {
+      if (notified || checking) return;
+      var meta = document.querySelector('meta[name="sw-version"]');
+      var pageVersion = meta ? meta.getAttribute('content') || '' : '';
+      if (!pageVersion || !window.fetch) return;
+      checking = true;
+      fetch(location.href, { credentials: 'same-origin', cache: 'no-store' }).then(function (r) {
+        return r && r.ok ? r.text() : '';
+      }).then(function (html) {
+        var m = /<meta name="sw-version" content="([^"]+)"/.exec(html || '');
+        if (m && m[1] && m[1] !== pageVersion && !notified) {
+          notified = true;
+          hadController = true;
+          if (window.SigaoExtras && typeof window.SigaoExtras.showUpdateToast === 'function') window.SigaoExtras.showUpdateToast();
+        }
+      }).catch(function () {}).then(function () { checking = false; });
     }
     window.addEventListener('load', function () {
-      navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then(function (reg) {
-        function watchWorker(worker) {
-          if (!worker || notified) return;
-          if (worker.state === 'installed' && hadController) { notifyUpdate(); return; }
-          worker.addEventListener('statechange', function () {
-            if (worker.state === 'installed' && hadController) notifyUpdate();
-          });
-        }
-        if (reg.waiting && hadController) notifyUpdate();
-        watchWorker(reg.installing);
-        reg.addEventListener('updatefound', function () { watchWorker(reg.installing); });
-      }).catch(function () {});
-      navigator.serviceWorker.addEventListener('controllerchange', function () { if (hadController) notifyUpdate(); });
+      navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(function () {});
+      navigator.serviceWorker.addEventListener('controllerchange', function () { if (hadController) maybeNotify(); });
     });
   }
 
@@ -150,7 +150,8 @@
     initPWA();
     initServiceWorker();
     initDataTransfer();
-    initScriptConverter();
+    if (document.readyState === 'complete') initScriptConverter();
+    else document.addEventListener('DOMContentLoaded', initScriptConverter, { once: true });
   }
   init();
 })();

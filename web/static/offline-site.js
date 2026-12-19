@@ -59,9 +59,8 @@
     var currentBookVersions = {};
     var currentBookNames = {};
     var currentAssetsKey = '';
-    var storageText = '';
-    var lastUsage = 0;
-    var storageMisses = 0;
+    var lastUsage = Number(storageGet('sigao.offline.usage.v1')) || 0;
+    var storageText = lastUsage ? ' · 占用约 ' + formatBytes(lastUsage) : '';
     var storagePollSeq = 0;
     var deltaSlugs = [];
     var bookBusySlug = '';
@@ -158,23 +157,20 @@
       if (!navigator.storage || typeof navigator.storage.estimate !== 'function') return;
       navigator.storage.estimate().then(function (est) {
         if (!est || !(est.usage > 0)) return;
-        if (lastUsage > 0 && est.usage > lastUsage * 1.6 && storageMisses < 8) {
-          storageMisses += 1;
-          return;
-        }
-        storageMisses = 0;
+        if (lastUsage && est.usage > lastUsage * 1.3) return;
         lastUsage = est.usage;
         storageText = ' · 占用约 ' + formatBytes(est.usage);
+        storageSet('sigao.offline.usage.v1', String(est.usage));
         if (state === 'idle' && downloaded) render();
       }).catch(function () {});
     }
     function scheduleStorageRefresh() {
-      var seq = ++storagePollSeq;
-      [0, 600, 1500, 3000, 5000, 8000, 12000, 16000, 22000, 30000].forEach(function (delay) {
-        setTimeout(function () {
-          if (seq === storagePollSeq && state === 'idle' && downloaded) refreshStorageEstimate();
-        }, delay);
-      });
+      var seq = ++storagePollSeq, n = 0;
+      (function tick() {
+        if (seq !== storagePollSeq) return;
+        if (state === 'idle' && downloaded) refreshStorageEstimate();
+        if (++n < 25) setTimeout(tick, n < 5 ? 600 : 2000);
+      })();
     }
     function adoptSiteVersion(pointer) {
       if (!pointer || typeof pointer !== 'object') return pointer;
@@ -927,7 +923,6 @@
             lastError = '';
             lastIsError = false;
             deltaSlugs = [];
-            storageMisses = 0;
             render();
             cleanupStaleSiteCaches(targetCacheName).then(function () {
               return prunePackageAssets(pointer.manifestURL, pointer.indexURL);

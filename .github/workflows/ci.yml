@@ -45,7 +45,7 @@ jobs:
         run: pip install playwright && playwright install --with-deps chromium
       - name: Build candidate server
         run: go build -trimpath -o /tmp/sigao ./cmd/sigao
-      - name: Build candidate release fixture (73 books / 1407 chapters)
+      - name: Build candidate release fixture (73 books / 1328 chapters / 1407 pages)
         env:
           SIGAO_CI_DIR: ${{ runner.temp }}/sigao-ci
         run: go test ./internal/site -run TestCIReleaseFixture -count=1 -v
