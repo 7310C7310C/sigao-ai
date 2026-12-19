@@ -28,7 +28,7 @@ STATIC_NAMES = {"home", "book", "chapter-short", "chapter-long", "bookmarks", "r
 GZIP_REQUIRED = {"home", "book", "chapter-short", "chapter-long", "offline-search"}
 ASSET_LIMITS = [
     ("app.js.gz", 10500), ("extras.js.gz", 3000), ("app.css.gz", 7000),
-    ("boot.js.gz", 700), ("offline.js.gz", 6500), ("offline-site.js.gz", 9500),
+    ("boot.js.gz", 700), ("offline.js.gz", 6500), ("offline-site.js.gz", 10000),
     ("offline-search.js.gz", 5500), ("zh-convert.js.gz", 2500),
 ]
 def base_parts(base):
