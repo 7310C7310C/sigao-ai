@@ -77,10 +77,32 @@ n=$(curl -sSI --max-time 10 "$BASE/" | grep -ci '^x-robots-tag:.*noindex' || tru
 n=$(curl -sS -D - -o /dev/null --max-time 10 "$BASE/admin/login" | grep -ci '^x-robots-tag:.*noindex' || true)
 [ "$n" = "1" ] && ok "admin noindex header" || bad "admin noindex header"
 
-if [ -d /var/www/sigao/current ] && command -v python3 >/dev/null 2>&1; then
-  perf_out="${SIGAO_PERF_GATE_OUT:-/tmp/sigao_perf_gate.json}"
-  perf_log="${SIGAO_PERF_GATE_LOG:-/tmp/sigao_perf_gate.log}"
-  if python3 "$(dirname "$0")/perf_gate.py" --base "$BASE" --release-dir /var/www/sigao/current --profile production --browser --strict --out "$perf_out" >"$perf_log" 2>&1; then ok "perf gate (release+http+browser strict production)"; else bad "perf gate (see $perf_log $perf_out)"; fi
+perf_out="${SIGAO_PERF_GATE_OUT:-/tmp/sigao_perf_gate.json}"
+perf_log="${SIGAO_PERF_GATE_LOG:-/tmp/sigao_perf_gate.log}"
+if [ ! -d /var/www/sigao/current ]; then
+  bad "perf gate prerequisite: /var/www/sigao/current missing"
+elif ! command -v python3 >/dev/null 2>&1; then
+  bad "perf gate prerequisite: python3 missing"
+elif python3 "$(dirname "$0")/perf_gate.py" --base "$BASE" --release-dir /var/www/sigao/current --profile production --browser --strict --out "$perf_out" >"$perf_log" 2>&1; then
+  if python3 - "$perf_out" <<'PYCHK'
+import json, sys
+d = json.load(open(sys.argv[1], encoding="utf-8"))
+assert d.get("ok") is True
+assert d.get("profile") == "production" and d.get("topology") == "remote" and d.get("strict") is True
+for dev in ("desktop", "mobile"):
+    pages = d["browser"][dev]
+    for name in ("home", "book", "chapter-short", "chapter-long", "search", "bookmarks", "recent", "offline", "offline-search", "admin-login", "404"):
+        p = pages[name]
+        assert isinstance(p.get("runs"), int) and p["runs"] >= 3
+        assert p.get("cls") == 0 and not p.get("errors")
+PYCHK
+  then
+    ok "perf gate (release+http+browser strict production, topology=remote)"
+  else
+    bad "perf gate result incomplete/invalid ($perf_out)"
+  fi
+else
+  bad "perf gate failed (see $perf_log $perf_out)"
 fi
 
 if [ "$fail" -ne 0 ]; then echo "SMOKE FAILED"; exit 1; fi

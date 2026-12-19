@@ -27,6 +27,9 @@ jobs:
       - name: JS syntax
         run: for f in web/static/*.js; do node --check "$f"; done
 
+      - name: Perf gate unit tests
+        run: python3 deploy/perf_gate_test.py
+
       - name: Build
         run: go build -trimpath -ldflags "-s -w -X main.BuildCommit=${GITHUB_SHA::12} -X main.BuildTree=$(git rev-parse HEAD^{tree})" -o /tmp/sigao ./cmd/sigao && /tmp/sigao version
 

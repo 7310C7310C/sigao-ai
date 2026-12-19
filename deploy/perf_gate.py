@@ -7,7 +7,9 @@ on any breach so CI/deploy can block regressions.
 """
 import argparse
 import http.client
+import ipaddress
 import json
+import socket
 import ssl
 import statistics
 import sys
@@ -29,16 +31,62 @@ ASSET_LIMITS = [
     ("boot.js.gz", 700), ("offline.js.gz", 6500), ("offline-site.js.gz", 9500),
     ("offline-search.js.gz", 5500), ("zh-convert.js.gz", 2500),
 ]
-LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
-
-
 def base_parts(base):
     u = urlsplit(base)
-    return u.scheme.lower(), (u.hostname or "").lower()
+    scheme = u.scheme.lower()
+    host = (u.hostname or "").rstrip(".").lower()
+    try:
+        port = u.port
+    except ValueError:
+        port = None
+    if port is None:
+        port = 443 if scheme == "https" else 80 if scheme == "http" else None
+    return scheme, host, port
+
+
+def is_local_host(host):
+    h = (host or "").strip().lower()
+    if h.startswith("[") and h.endswith("]"):
+        h = h[1:-1]
+    h = h.rstrip(".")
+    if not h:
+        return False
+    if h == "localhost" or h.endswith(".localhost"):
+        return True
+    ip = None
+    try:
+        ip = ipaddress.ip_address(h)
+    except ValueError:
+        if h.isdigit():
+            try:
+                n = int(h)
+                if 0 <= n <= 0xFFFFFFFF:
+                    ip = ipaddress.IPv4Address(n)
+            except ValueError:
+                pass
+        if ip is None:
+            try:
+                ip = ipaddress.IPv4Address(socket.inet_aton(h))
+            except OSError:
+                return False
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    return ip.is_loopback or ip.is_unspecified
 
 
 def is_local_base(base):
-    return base_parts(base)[1] in LOCAL_HOSTS
+    return is_local_host(base_parts(base)[1])
+
+
+def canonical_base(base):
+    scheme, host, port = base_parts(base)
+    if not scheme or not host:
+        return base
+    hp = "[" + host + "]" if ":" in host else host
+    default = 443 if scheme == "https" else 80 if scheme == "http" else None
+    if port is not None and port != default:
+        hp += ":" + str(port)
+    return scheme + "://" + hp
 
 
 def scan_release(root, fails):
@@ -85,12 +133,12 @@ def scan_release(root, fails):
 
 
 def http_checks(base, strict, fails):
-    base = base.rstrip("/")
-    parsed = base.split("://", 1)
-    scheme = parsed[0]
-    host = parsed[1].split("/", 1)[0]
-    hostname = host.split(":", 1)[0]
-    port = int(host.split(":", 1)[1]) if ":" in host else (443 if scheme == "https" else 80)
+    scheme, hostname, port = base_parts(base)
+    if port is None:
+        port = 443 if scheme == "https" else 80
+    if scheme not in ("http", "https") or not hostname:
+        fails.append(f"unsupported base URL: {base}")
+        return {"pages": {}, "ttfb_ms": {}, "topology": "unknown"}
 
     def connect():
         if scheme == "https":
@@ -162,12 +210,51 @@ def http_checks(base, strict, fails):
     return out
 
 
+def validate_profile(profile, base, strict, browser, http_only, release_only, release_dir):
+    scheme, host, _ = base_parts(base)
+    if not host:
+        raise ValueError("base URL is missing a hostname")
+    if profile == "production":
+        if scheme != "https" or is_local_host(host):
+            raise ValueError("--profile production requires a non-local HTTPS base URL")
+        if not (strict and browser) or http_only or release_only:
+            raise ValueError("--profile production requires --strict --browser (no --http-only/--release-only)")
+        if not release_dir:
+            raise ValueError("--profile production requires --release-dir for release budgets")
+    elif profile == "local-ci":
+        if scheme != "http" or not is_local_host(host):
+            raise ValueError("--profile local-ci requires a local HTTP base URL")
+        if not (strict and browser) or http_only or release_only:
+            raise ValueError("--profile local-ci requires --strict --browser (no --http-only/--release-only)")
+        if not release_dir:
+            raise ValueError("--profile local-ci requires --release-dir for release budgets")
+
+
+def validate_browser_result(res, fails, strict=False):
+    if not isinstance(res, dict) or "skipped" in res:
+        reason = res.get("skipped") if isinstance(res, dict) else res
+        fails.append(f"browser gate skipped/unavailable: {reason}")
+        return
+    for dev in ("desktop", "mobile"):
+        pages = res.get(dev)
+        if not isinstance(pages, dict):
+            fails.append(f"browser {dev} results missing")
+            continue
+        for name, _ in PAGES:
+            item = pages.get(name)
+            if not isinstance(item, dict):
+                fails.append(f"browser {dev} {name} results missing")
+            elif not isinstance(item.get("runs"), int) or item["runs"] < (3 if strict else 1):
+                fails.append(f"browser {dev} {name} has incomplete runs (want {3 if strict else 1})")
+
+
 def browser_checks(base, strict, fails):
     try:
         from playwright.sync_api import sync_playwright
     except Exception as e:
         print("SKIP browser: playwright not installed:", e)
-        return {"skipped": "playwright not installed"}
+        return {"skipped": "playwright not installed: " + str(e)}
+    base = canonical_base(base)
     is_local = is_local_base(base)
     if strict:
         lcp_limits = {"desktop": 500 if is_local else 300, "mobile": 1500 if is_local else 1000}
@@ -259,28 +346,19 @@ def main():
                     help="production requires non-local HTTPS + browser + release-dir; local-ci requires local HTTP; auto infers from strict/base")
     ap.add_argument("--out", default="")
     args = ap.parse_args()
-    scheme, hostname = base_parts(args.base)
-    local = hostname in LOCAL_HOSTS
+    scheme, hostname, _ = base_parts(args.base)
+    local = is_local_host(hostname)
     profile = args.profile
     if profile == "auto":
         if args.strict:
             profile = "local-ci" if local else "production"
         else:
             profile = "relaxed"
-    if profile == "production":
-        if scheme != "https" or local:
-            ap.error("--profile production requires a non-local HTTPS base URL")
-        if not args.strict or not args.browser or args.http_only or args.release_only:
-            ap.error("--profile production requires --strict --browser (no --http-only/--release-only)")
-        if not args.release_dir:
-            ap.error("--profile production requires --release-dir for release budgets")
-    elif profile == "local-ci":
-        if scheme != "http" or not local:
-            ap.error("--profile local-ci requires a local HTTP base URL")
-        if not args.strict or not args.browser or args.http_only or args.release_only:
-            ap.error("--profile local-ci requires --strict --browser (no --http-only/--release-only)")
-        if not args.release_dir:
-            ap.error("--profile local-ci requires --release-dir for release budgets")
+    if profile in ("production", "local-ci"):
+        try:
+            validate_profile(profile, args.base, args.strict, args.browser, args.http_only, args.release_only, args.release_dir)
+        except ValueError as e:
+            ap.error(str(e))
     elif profile == "relaxed":
         args.strict = False
     fails = []
@@ -295,6 +373,7 @@ def main():
         result["http"] = http_checks(args.base, args.strict, fails)
         if args.browser and not args.http_only:
             result["browser"] = browser_checks(args.base, args.strict, fails)
+            validate_browser_result(result["browser"], fails, args.strict)
     result["ok"] = not fails
     result["failures"] = fails
     if args.out:
