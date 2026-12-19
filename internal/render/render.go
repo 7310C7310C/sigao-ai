@@ -10,6 +10,7 @@ import (
 	"html/template"
 	"io/fs"
 	"reflect"
+	"sort"
 
 	"github.com/7310C7310C/sigao-ai/internal/config"
 	"github.com/7310C7310C/sigao-ai/web"
@@ -37,7 +38,22 @@ func New() (*Renderer, error) {
 		sum := sha256.Sum256(b)
 		hashes[name] = hex.EncodeToString(sum[:])[:10]
 	}
-	versionSeed := hashes["app.css"] + hashes["app.js"] + hashes["extras.js"] + hashes["ai.js"] + hashes["offline.js"] + hashes["offline-site.js"] + hashes["offline-search.js"] + hashes["boot.js"] + hashes["zh-convert.js"] + hashes["zh-s2t.json"] + hashes["favicon.svg"] + hashes["manifest.webmanifest"] + hashes["icon-192.png"] + hashes["icon-512.png"] + hashes["apple-touch-icon.png"] + hashes["og-image.png"] + hashes["sw.js"]
+	tmplFiles, err := fs.Glob(web.FS, "templates/*.html")
+	if err != nil {
+		return nil, fmt.Errorf("glob templates: %w", err)
+	}
+	sort.Strings(tmplFiles)
+	tmplHash := sha256.New()
+	for _, name := range tmplFiles {
+		b, err := web.FS.ReadFile(name)
+		if err != nil {
+			return nil, fmt.Errorf("read template %s: %w", name, err)
+		}
+		_, _ = tmplHash.Write([]byte(name))
+		_, _ = tmplHash.Write(b)
+	}
+	templateVersion := hex.EncodeToString(tmplHash.Sum(nil))
+	versionSeed := hashes["app.css"] + hashes["app.js"] + hashes["extras.js"] + hashes["ai.js"] + hashes["offline.js"] + hashes["offline-site.js"] + hashes["offline-search.js"] + hashes["boot.js"] + hashes["zh-convert.js"] + hashes["zh-s2t.json"] + hashes["favicon.svg"] + hashes["manifest.webmanifest"] + hashes["icon-192.png"] + hashes["icon-512.png"] + hashes["apple-touch-icon.png"] + hashes["og-image.png"] + hashes["sw.js"] + templateVersion
 	versionSum := sha256.Sum256([]byte(versionSeed))
 	version := hex.EncodeToString(versionSum[:8])
 
