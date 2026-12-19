@@ -1666,3 +1666,71 @@ func TestBasisPromptNoteAndNormalize(t *testing.T) {
 		t.Error("church/all basis note unexpected")
 	}
 }
+
+func TestServiceBasisScriptureStripsCitationsAndIsolatesCache(t *testing.T) {
+	st, bookID := setupTestStore(t)
+	var calls int32
+	var lastPrompt string
+	var mu sync.Mutex
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&calls, 1)
+		body, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		lastPrompt = string(body)
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"按经文回答 [^1]。"}}],"citations":[{"document_title":"文献一","document_year":"2020","source_url":"https://example.com/a"}],"usage":{"total_tokens":12}}`)
+	}))
+	defer srv.Close()
+	svc := NewService(testConfig(srv.URL, false), st)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	sc, err := svc.GenerateWithBasis(ctx, bookID, 1, "summary", "zh", false, "scripture", nil)
+	if err != nil {
+		t.Fatalf("scripture generate: %v", err)
+	}
+	if sc.ContentMD != "按经文回答。" || strings.Contains(sc.ContentHTML, "[^1]") || strings.Contains(sc.ContentHTML, `<sup`) || strings.Contains(sc.ContentHTML, "引用资料") {
+		t.Errorf("scripture answer must not keep citation markers: md=%q html=%q", sc.ContentMD, sc.ContentHTML)
+	}
+	if len(sc.Citations) != 0 {
+		t.Errorf("scripture citations = %#v, want empty", sc.Citations)
+	}
+	mu.Lock()
+	prompt := lastPrompt
+	mu.Unlock()
+	if !strings.Contains(prompt, "仅依据以下提供的思高圣经经文") {
+		t.Errorf("scripture prompt missing basis note: %s", prompt)
+	}
+	row, err := st.AIResponseByID(ctx, sc.ID)
+	if err != nil {
+		t.Fatalf("load saved scripture row: %v", err)
+	}
+	if row.ContentMD != "按经文回答。" || strings.Contains(row.CitationsJSON, "文献一") {
+		t.Errorf("saved scripture row kept citations: md=%q citations=%q", row.ContentMD, row.CitationsJSON)
+	}
+
+	// Cached scripture call returns the already-cleaned empty-citation result.
+	sc2, err := svc.GenerateWithBasis(ctx, bookID, 1, "summary", "zh", false, "scripture", nil)
+	if err != nil {
+		t.Fatalf("scripture cached: %v", err)
+	}
+	if !sc2.Cached || sc2.ID != sc.ID || len(sc2.Citations) != 0 || strings.Contains(sc2.ContentMD, "[^1]") {
+		t.Errorf("scripture cache mismatch: cached=%v id=%d citations=%d md=%q", sc2.Cached, sc2.ID, len(sc2.Citations), sc2.ContentMD)
+	}
+	if got := atomic.LoadInt32(&calls); got != 1 {
+		t.Errorf("upstream calls after scripture cache hit = %d, want 1", got)
+	}
+
+	// Default basis must not reuse the scripture cache row and keeps citations.
+	all, err := svc.Generate(ctx, bookID, 1, "summary", "zh", false, nil)
+	if err != nil {
+		t.Fatalf("default generate: %v", err)
+	}
+	if all.Cached || all.ID == sc.ID || len(all.Citations) != 1 || !strings.Contains(all.ContentHTML, `href="#cite-1"`) {
+		t.Errorf("default basis should miss scripture cache and keep citations: cached=%v id=%d citations=%d html=%q", all.Cached, all.ID, len(all.Citations), all.ContentHTML)
+	}
+	if got := atomic.LoadInt32(&calls); got != 2 {
+		t.Errorf("upstream calls after default generate = %d, want 2", got)
+	}
+}

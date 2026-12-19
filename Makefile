@@ -16,5 +16,7 @@ run:
 fmt:
 	gofmt -w cmd internal web
 
+RELEASE_DIR ?= /var/www/sigao/current
+
 perf-gate:
-	python3 deploy/perf_gate.py --base https://sigao.app --release-dir /var/www/sigao/current --browser --strict
+	python3 deploy/perf_gate.py --base https://sigao.app --release-dir "$(RELEASE_DIR)" --browser --strict

@@ -77,5 +77,9 @@ n=$(curl -sSI --max-time 10 "$BASE/" | grep -ci '^x-robots-tag:.*noindex' || tru
 n=$(curl -sS -D - -o /dev/null --max-time 10 "$BASE/admin/login" | grep -ci '^x-robots-tag:.*noindex' || true)
 [ "$n" = "1" ] && ok "admin noindex header" || bad "admin noindex header"
 
+if [ -d /var/www/sigao/current ] && command -v python3 >/dev/null 2>&1; then
+  if python3 "$(dirname "$0")/perf_gate.py" --base "$BASE" --release-dir /var/www/sigao/current --http-only --strict >/tmp/sigao_perf_gate.json 2>&1; then ok "perf gate (release+http+strict)"; else bad "perf gate (see /tmp/sigao_perf_gate.json)"; fi
+fi
+
 if [ "$fail" -ne 0 ]; then echo "SMOKE FAILED"; exit 1; fi
 echo "ALL SMOKE CHECKS PASSED"

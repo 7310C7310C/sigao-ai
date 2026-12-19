@@ -38,6 +38,16 @@ func TestBookContentHashTracksScriptureIntroAndNotes(t *testing.T) {
 	if got := hash(bk, &changedIntro, verses); got == base {
 		t.Error("intro change did not change content hash")
 	}
+	changedSource := *intro
+	changedSource.Source = "来源：测试"
+	if got := hash(bk, &changedSource, verses); got == base {
+		t.Error("intro source change did not change content hash")
+	}
+	changedUpdated := *intro
+	changedUpdated.Updated = "更新：2099-01-01"
+	if got := hash(bk, &changedUpdated, verses); got == base {
+		t.Error("intro updated change did not change content hash")
+	}
 }
 
 func TestSiteContentVersion(t *testing.T) {

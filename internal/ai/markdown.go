@@ -48,6 +48,7 @@ func newMarkdownSanitizer() *bluemonday.Policy {
 }
 
 var citeMarkerRE = regexp.MustCompile(`\[\^([0-9]+)\]`)
+var citeMarkerSpaceRE = regexp.MustCompile(`[ \t]*\[\^[0-9]+\]`)
 
 // RenderMarkdown converts Markdown to sanitized HTML and expands inline
 // citation markers such as [^1] into links pointing at #cite-1. Markers whose

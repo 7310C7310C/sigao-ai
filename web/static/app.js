@@ -14,7 +14,6 @@
   var SPACE_KEY = 'sigao.verseSpacing';
   var COLUMNS_KEY = 'sigao.columns';
   var SEARCH_FILTERS_KEY = 'sigao.searchFilters';
-  var BACKUP_KEYS = [THEME_KEY, FONT_KEY, LINE_KEY, SPACE_KEY, COLUMNS_KEY, SCRIPT_KEY, PROGRESS_KEY, HISTORY_KEY, BOOKMARKS_KEY, SEARCH_FILTERS_KEY];
   var MAX_BOOKMARKS = 500;
   var PATH_RE = /^\/book\/[^/?#\s]+\/\d+\/?$/;
 
@@ -490,6 +489,8 @@
       writeJSON(SEARCH_FILTERS_KEY, { testament: testSel.value, book: bookSel.value });
     }
     form.addEventListener('submit', saveFilters);
+    var resetLink = document.getElementById('search-reset');
+    if (resetLink) resetLink.addEventListener('click', function () { storageRemove(SEARCH_FILTERS_KEY); });
     testSel.addEventListener('change', function () {
       bookSel.value = '';
       saveFilters();
@@ -1016,109 +1017,6 @@
     render();
   }
 
-  /* ---------- PWA: install prompt, updates, service worker ---------- */
-  function showUpdateToast() {
-    if (document.getElementById('sigao-update-toast')) return;
-    var b = document.createElement('button');
-    b.type = 'button'; b.id = 'sigao-update-toast'; b.className = 'btn btn-primary';
-    b.textContent = '发现新版本，点击刷新';
-    b.style.cssText = 'position:fixed;left:50%;bottom:calc(1rem + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:120;box-shadow:var(--shadow-lg);';
-    b.addEventListener('click', function () { window.location.reload(); });
-    if (document.body) document.body.appendChild(b);
-  }
-  function initPWA() {
-    var installBtn = document.getElementById('pwa-install');
-    var deferred = null;
-    window.addEventListener('beforeinstallprompt', function (e) {
-      e.preventDefault(); deferred = e;
-      if (installBtn) installBtn.hidden = false;
-    });
-    window.addEventListener('appinstalled', function () {
-      deferred = null; if (installBtn) installBtn.hidden = true;
-    });
-    if (installBtn) installBtn.addEventListener('click', function () {
-      if (!deferred) { installBtn.hidden = true; return; }
-      try { deferred.prompt(); } catch (e) {}
-      var p = deferred.userChoice;
-      if (p && typeof p.then === 'function') p.then(function () { deferred = null; installBtn.hidden = true; }, function () { deferred = null; installBtn.hidden = true; });
-      else { deferred = null; installBtn.hidden = true; }
-    });
-  }
-  function initServiceWorker() {
-    if (!('serviceWorker' in navigator)) return;
-    var meta = document.querySelector('meta[name="sw-version"]');
-    var version = meta ? meta.getAttribute('content') || '' : '';
-    var hadController = !!navigator.serviceWorker.controller;
-    window.addEventListener('load', function () {
-      navigator.serviceWorker.register('/sw.js' + (version ? '?v=' + encodeURIComponent(version) : ''), { updateViaCache: 'none' }).then(function (reg) {
-        if (reg.waiting && hadController) showUpdateToast();
-        if (reg.installing) {
-          reg.installing.addEventListener('statechange', function () {
-            if (reg.installing && reg.installing.state === 'installed' && hadController) showUpdateToast();
-          });
-        }
-        reg.addEventListener('updatefound', function () {
-          var nw = reg.installing;
-          if (!nw) return;
-          nw.addEventListener('statechange', function () {
-            if (nw.state === 'installed' && hadController) showUpdateToast();
-          });
-        });
-      }).catch(function () {});
-      navigator.serviceWorker.addEventListener('controllerchange', function () { if (hadController) showUpdateToast(); });
-    });
-  }
-  function initScriptConverter() {
-    var root = document.documentElement;
-    if (root.dataset.script !== 'traditional' || window.SigaoZhConvert) return;
-    var meta = document.querySelector('meta[name="sw-version"]');
-    var version = meta ? meta.getAttribute('content') || '' : '';
-    var s = document.createElement('script');
-    s.src = '/assets/zh-convert.js?v=' + encodeURIComponent(version);
-    s.defer = true;
-    s.onerror = function () { root.setAttribute('data-script-ready', '1'); };
-    document.head.appendChild(s);
-    setTimeout(function () { if (root.dataset.script === 'traditional') root.setAttribute('data-script-ready', '1'); }, 5000);
-  }
-  function initDataTransfer() {
-    var exp = document.getElementById('export-data');
-    var imp = document.getElementById('import-data');
-    var file = document.getElementById('import-data-file');
-    if (exp) exp.addEventListener('click', function () {
-      var out = { app: 'sigao', version: 1, exportedAt: new Date().toISOString(), keys: {} };
-      BACKUP_KEYS.forEach(function (k) { var v = storageGet(k); if (v !== null) out.keys[k] = v; });
-      try {
-        var blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' });
-        var url = URL.createObjectURL(blob);
-        var a = document.createElement('a');
-        var d = new Date(); var pad = function (n) { return n < 10 ? '0' + n : '' + n; };
-        a.href = url; a.download = 'sigao-backup-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '.json';
-        document.body.appendChild(a); a.click(); a.remove();
-        setTimeout(function () { try { URL.revokeObjectURL(url); } catch (e) {} }, 1000);
-      } catch (e) {}
-    });
-    if (imp && file) {
-      imp.addEventListener('click', function () { file.click(); });
-      file.addEventListener('change', function () {
-        var f = file.files && file.files[0]; if (!f) return;
-        var reader = new FileReader();
-        reader.onload = function () {
-          try {
-            var data = JSON.parse(String(reader.result || ''));
-            if (!data || data.app !== 'sigao' || !data.keys || typeof data.keys !== 'object') throw new Error('shape');
-            if (typeof window.confirm === 'function' && !window.confirm('导入会覆盖当前阅读进度、收藏与阅读设置，继续？')) { file.value = ''; return; }
-            BACKUP_KEYS.forEach(function (k) {
-              if (typeof data.keys[k] === 'string') storageSet(k, data.keys[k]);
-            });
-            window.location.reload();
-          } catch (e) { if (typeof window.alert === 'function') window.alert('备份文件格式不正确。'); }
-          file.value = '';
-        };
-        reader.readAsText(f);
-      });
-    }
-  }
-
   /* ---------- Back to top ---------- */
   function initBackToTop() {
     var btn = document.getElementById('back-to-top');
@@ -1293,9 +1191,6 @@
 
   function init() {
     initSettings();
-    initScriptConverter();
-    initDataTransfer();
-    initPWA();
     initBookmarkButtons();
     initChapterTools();
     initChapterProgress();
@@ -1307,7 +1202,6 @@
     initAILoader();
     initLazyPrefetch();
     initKeyboardNav();
-    initServiceWorker();
   }
 
   if (document.readyState === 'loading') {

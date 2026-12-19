@@ -1,15 +1,13 @@
 (function () {
   'use strict';
-  var chars = null, phrases = null, maxPhrase = 0, loaded = false;
+  var chars = {}, phrases = {}, maxPhrase = 0, loaded = false, started = false;
 
   function version() {
     var m = document.querySelector('meta[name="sw-version"]');
     return m ? m.getAttribute('content') || '' : '';
   }
-  function finish() {
-    loaded = true;
+  function reveal() {
     document.documentElement.setAttribute('data-script-ready', '1');
-    observe();
   }
   function convertString(input) {
     if (!loaded || !input || (input.indexOf('\n') !== -1 && input.length > 5000)) return input;
@@ -52,11 +50,13 @@
   }
   function convertAttrs(el) {
     if (!el || el.nodeType !== 1 || skipParent(el)) return;
+    var marked = el.__sigaoS2TAttrs || (el.__sigaoS2TAttrs = {});
     var attrs = ['placeholder', 'title', 'aria-label', 'alt'];
     for (var i = 0; i < attrs.length; i++) {
       var name = attrs[i], value = el.getAttribute(name);
-      if (!value) continue;
+      if (!value || marked[name] === value) continue;
       var out = convertString(value);
+      marked[name] = out;
       if (out !== value) el.setAttribute(name, out);
     }
   }
@@ -79,7 +79,8 @@
       if (t !== document.title) document.title = t;
     }
     if (document.body) convertNode(document.body);
-    finish();
+    reveal();
+    observe();
   }
   function observe() {
     if (!window.MutationObserver || !document.body) return;
@@ -99,6 +100,8 @@
     obs.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['placeholder', 'title', 'aria-label', 'alt'] });
   }
   function start() {
+    if (started) return;
+    started = true;
     fetch('/assets/zh-s2t.json?v=' + encodeURIComponent(version()), { credentials: 'same-origin' }).then(function (res) {
       if (!res || !res.ok) throw new Error('dict');
       return res.json();
@@ -110,7 +113,8 @@
       loaded = true;
       convertDocument();
     }).catch(function () {
-      finish();
+      loaded = false; chars = {}; phrases = {};
+      reveal();
     });
   }
   window.SigaoZhConvert = {

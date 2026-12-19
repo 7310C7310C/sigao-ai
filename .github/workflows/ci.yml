@@ -34,10 +34,35 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Install Playwright Chromium
         run: pip install playwright && playwright install --with-deps chromium
-      - name: Automated speed & health gate (live)
-        run: python3 deploy/perf_gate.py --base https://sigao.app --browser --out /tmp/perf-gate.json
+      - name: Build candidate server
+        run: go build -trimpath -o /tmp/sigao ./cmd/sigao
+      - name: Build candidate release fixture (73 books / 1407 chapters)
+        env:
+          SIGAO_CI_DIR: ${{ runner.temp }}/sigao-ci
+        run: go test ./internal/site -run TestCIReleaseFixture -count=1 -v
+      - name: Start candidate Go server and staging front
+        run: |
+          export SIGAO_CI_DIR="${{ runner.temp }}/sigao-ci"
+          APP_ENV=production ADMIN_PASS='Ci-gate-passw0rd-2026' SESSION_SECRET='ci-gate-session-secret-0123456789abcdef' \
+            DB_PATH="$SIGAO_CI_DIR/ci.db" STATIC_ROOT="$SIGAO_CI_DIR/static" \
+            SITE_URL=http://127.0.0.1:18080 LISTEN_ADDR=127.0.0.1:18080 \
+            /tmp/sigao serve >"$SIGAO_CI_DIR/serve.log" 2>&1 &
+          python3 deploy/ci_stage.py --root "$SIGAO_CI_DIR/static/current" --upstream http://127.0.0.1:18080 --port 18081 >"$SIGAO_CI_DIR/stage.log" 2>&1 &
+          for i in $(seq 1 50); do
+            curl -fsS http://127.0.0.1:18081/healthz >/dev/null 2>&1 && break
+            sleep 0.2
+          done
+          curl -fsS http://127.0.0.1:18081/healthz
+      - name: Automated speed & health gate (candidate release + local staging, strict)
+        env:
+          SIGAO_CI_DIR: ${{ runner.temp }}/sigao-ci
+        run: python3 deploy/perf_gate.py --base http://127.0.0.1:18081 --release-dir "$SIGAO_CI_DIR/static/current" --browser --strict --out /tmp/perf-gate.json

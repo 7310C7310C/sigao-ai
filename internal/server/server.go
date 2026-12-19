@@ -292,6 +292,7 @@ func (s *Server) handleAIGenerate(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "message": "无效的语言参数"})
 		return
 	}
+	req.Basis = strings.ToLower(strings.TrimSpace(req.Basis))
 	if req.Basis != "" && req.Basis != "all" && req.Basis != "scripture" && req.Basis != "church" {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "message": "无效的回答依据"})
 		return

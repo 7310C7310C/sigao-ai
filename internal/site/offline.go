@@ -184,6 +184,8 @@ func startBookContentHash(bk model.Book, intro *render.BookIntro) hash.Hash {
 		hashBookField(h, intro.Background)
 		hashBookField(h, intro.Theme)
 		hashBookField(h, intro.Structure)
+		hashBookField(h, intro.Source)
+		hashBookField(h, intro.Updated)
 	} else {
 		hashBookField(h, "")
 		hashBookField(h, "")

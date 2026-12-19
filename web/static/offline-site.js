@@ -58,8 +58,11 @@
     var currentSiteVersionScheme = '';
     var currentBookVersions = {};
     var currentBookNames = {};
+    var currentAssetsKey = '';
     var storageText = '';
-    var storageChecked = false;
+    var lastUsage = 0;
+    var storageMisses = 0;
+    var storagePollSeq = 0;
     var deltaSlugs = [];
     var bookBusySlug = '';
     var bookMessage = '';
@@ -152,14 +155,26 @@
       return n + ' B';
     }
     function refreshStorageEstimate() {
-      if (storageChecked || !navigator.storage || typeof navigator.storage.estimate !== 'function') return;
-      storageChecked = true;
+      if (!navigator.storage || typeof navigator.storage.estimate !== 'function') return;
       navigator.storage.estimate().then(function (est) {
-        if (est && est.usage > 0) {
-          storageText = ' · 占用约 ' + formatBytes(est.usage);
-          if (state === 'idle' && downloaded) render(true);
+        if (!est || !(est.usage > 0)) return;
+        if (lastUsage > 0 && est.usage > lastUsage * 1.6 && storageMisses < 8) {
+          storageMisses += 1;
+          return;
         }
+        storageMisses = 0;
+        lastUsage = est.usage;
+        storageText = ' · 占用约 ' + formatBytes(est.usage);
+        if (state === 'idle' && downloaded) render();
       }).catch(function () {});
+    }
+    function scheduleStorageRefresh() {
+      var seq = ++storagePollSeq;
+      [0, 600, 1500, 3000, 5000, 8000, 12000, 16000, 22000, 30000].forEach(function (delay) {
+        setTimeout(function () {
+          if (seq === storagePollSeq && state === 'idle' && downloaded) refreshStorageEstimate();
+        }, delay);
+      });
     }
     function adoptSiteVersion(pointer) {
       if (!pointer || typeof pointer !== 'object') return pointer;
@@ -269,6 +284,7 @@
         if (manifest && manifest.bookNames && typeof manifest.bookNames === 'object') {
           currentBookNames = manifest.bookNames;
         }
+        currentAssetsKey = (manifest && Array.isArray(manifest.assets)) ? manifest.assets.join('|') : '';
         if (manifest && Array.isArray(manifest.pages)) {
           var order = [];
           manifest.pages.forEach(function (path) {
@@ -447,17 +463,19 @@
       if (downloaded && meta) {
         var mismatch = !!(meta.versionScheme === 'site-content-v1' && meta.version && currentSiteVersionScheme === 'site-content-v1' && currentSiteVersion && meta.version !== currentSiteVersion);
         var changed = mismatch ? changedBookList(meta.bookVersions, currentBookVersions) : null;
+        var canIncremental = !!(meta.assetsKey && currentAssetsKey && meta.assetsKey === currentAssetsKey &&
+          changed && changed.length && changed.length < Object.keys(currentBookVersions).length);
         var text = '已离线全站 · ' + meta.pages + ' 页 · 本地搜索可用';
         if (mismatch) {
           text += ' · 有新版本可更新';
-          if (changed && changed.length && changed.length < Object.keys(currentBookVersions).length) {
+          if (canIncremental) {
             text += '（' + changedBooksText(changed) + ' ' + changed.length + ' 卷变化）';
           }
         }
         if (lastError) text = lastError + ' ' + text;
         setStatus(text, !!(lastError && lastIsError));
         downloadBtn.hidden = !mismatch;
-        if (mismatch && changed && changed.length && changed.length < Object.keys(currentBookVersions).length) {
+        if (canIncremental) {
           downloadBtn.textContent = '增量更新 ' + changed.length + ' 卷';
         } else {
           downloadBtn.textContent = '更新全站离线';
@@ -519,7 +537,7 @@
             adoptSiteVersion(pointer);
             writeJSON(SITE_KEY, pointer);
             render();
-            refreshStorageEstimate();
+            scheduleStorageRefresh();
             return;
           }
           downloaded = false;
@@ -671,8 +689,10 @@
       var manifestVersionScheme = '';
       var manifestBookVersions = {};
       var manifestBookNames = {};
+      var manifestAssetsKey = '';
       var incrementalSlugs = null;
       deltaSlugs = [];
+      storagePollSeq += 1;
       state = 'downloading';
       phase = 'manifest';
       progress = { done: 0, total: 0 };
@@ -701,8 +721,9 @@
         currentBookNames = manifestBookNames;
         var oldMeta = wasDownloaded ? siteMeta : null;
         var changed = (oldMeta && oldMeta.bookVersions) ? changedBookList(oldMeta.bookVersions, manifestBookVersions) : null;
+        manifestAssetsKey = (manifest.assets || []).join('|');
         if (oldMeta && manifestVersionScheme === 'site-content-v1' && oldMeta.versionScheme === 'site-content-v1' &&
-            changed && changed.length && changed.length < Object.keys(manifestBookVersions).length && manifest.bookBundles) {
+            oldMeta.assetsKey === manifestAssetsKey && changed && changed.length && changed.length < Object.keys(manifestBookVersions).length && manifest.bookBundles) {
           incrementalSlugs = changed;
         }
         targetCacheName = 'sigao-site-' + manifestToken(manifestURL) + '-' + Date.now();
@@ -723,9 +744,37 @@
                 });
               });
             }
+            function unpackBundleBuffer(buffer, onStart, onPage) {
+              if (!buffer || buffer.byteLength < 4) throw new Error('bundle content');
+              var view = new DataView(buffer);
+              var headerLen = view.getUint32(0, false);
+              if (headerLen <= 0 || 4 + headerLen > buffer.byteLength) throw new Error('bundle header');
+              var entries = JSON.parse(new TextDecoder('utf-8').decode(new Uint8Array(buffer, 4, headerLen)));
+              if (!Array.isArray(entries) || !entries.length) throw new Error('bundle entries');
+              var bodyStart = 4 + headerLen;
+              var headers = {'Content-Type': 'text/html; charset=utf-8'};
+              if (manifest.csp && typeof manifest.csp === 'string') headers['Content-Security-Policy'] = manifest.csp;
+              var bundled = {};
+              if (onStart) onStart(entries.length);
+              return runPool(entries, 8, function (entry) {
+                if (cancelRequested) throw abortError();
+                if (!entry || typeof entry.p !== 'string' || typeof entry.o !== 'number' ||
+                    typeof entry.l !== 'number' || entry.o < 0 || entry.l <= 0 ||
+                    bodyStart + entry.o + entry.l > buffer.byteLength) {
+                  throw new Error('bundle entry');
+                }
+                var pageBytes = new Uint8Array(buffer, bodyStart + entry.o, entry.l);
+                return targetCache.put(abs(entry.p), new Response(new Blob([pageBytes], {type: 'text/html; charset=utf-8'}), {
+                  status: 200, headers: headers
+                })).then(function () {
+                  bundled[entry.p] = true;
+                  if (onPage) onPage(entry.p);
+                });
+              }).then(function () { return bundled; });
+            }
             function fetchBundleAndUnpack() {
               phase = 'bundle';
-              progress = { done: 0, total: (typeof manifest.bundleSize === 'number' && manifest.bundleSize > 0) ? manifest.bundleSize : 0 };
+              progress = {done: 0, total: (typeof manifest.bundleSize === 'number' && manifest.bundleSize > 0) ? manifest.bundleSize : 0};
               lastBundleReport = 0;
               render();
               return fetchBundle(abs(manifest.bundle), progress.total, function (loaded, total) {
@@ -738,41 +787,18 @@
                 }
               }).then(function (buffer) {
                 if (cancelRequested) throw abortError();
-                if (!buffer || buffer.byteLength < 4) throw new Error('bundle content');
-                var view = new DataView(buffer);
-                var headerLen = view.getUint32(0, false);
-                if (headerLen <= 0 || 4 + headerLen > buffer.byteLength) throw new Error('bundle header');
-                var headerText = new TextDecoder('utf-8').decode(new Uint8Array(buffer, 4, headerLen));
-                var entries = JSON.parse(headerText);
-                if (!Array.isArray(entries) || !entries.length) throw new Error('bundle entries');
-                var bodyStart = 4 + headerLen;
-                var headers = { 'Content-Type': 'text/html; charset=utf-8' };
-                if (manifest.csp && typeof manifest.csp === 'string') headers['Content-Security-Policy'] = manifest.csp;
-                var bundled = {};
-                progress = { done: 0, total: entries.length };
-                phase = 'unpack';
-                render();
-                return runPool(entries, 8, function (entry) {
-                  if (cancelRequested) throw abortError();
-                  if (!entry || typeof entry.p !== 'string' || typeof entry.o !== 'number' ||
-                      typeof entry.l !== 'number' || entry.o < 0 || entry.l <= 0 ||
-                      bodyStart + entry.o + entry.l > buffer.byteLength) {
-                    throw new Error('bundle entry');
-                  }
-                  var pageBytes = new Uint8Array(buffer, bodyStart + entry.o, entry.l);
-                  var response = new Response(new Blob([pageBytes], { type: 'text/html; charset=utf-8' }), {
-                    status: 200,
-                    headers: headers
-                  });
-                  return targetCache.put(abs(entry.p), response).then(function () {
-                    bundled[entry.p] = true;
-                    progress.done += 1;
-                    if (progress.done === progress.total || progress.done % 8 === 0) render();
-                  });
-                }).then(function () { return bundled; });
+                return unpackBundleBuffer(buffer, function (count) {
+                  progress = {done: 0, total: count};
+                  phase = 'unpack';
+                  render();
+                }, function () {
+                  progress.done += 1;
+                  if (progress.done === progress.total || progress.done % 8 === 0) render();
+                });
               });
             }
             if (incrementalSlugs && incrementalSlugs.length) {
+              deltaSlugs = incrementalSlugs.slice();
               var oldCacheName = siteMeta ? siteMeta.cacheName : '';
               var shellSet = {'/': 1, '/recent/': 1, '/bookmarks/': 1, '/offline/': 1, '/offline-search/': 1};
               function isChangedPath(path) {
@@ -796,14 +822,13 @@
                     });
                   });
                 }).then(function () {
-                  var toFetch = manifest.pages.filter(function (path) { return !!(shellSet[path] || isChangedPath(path)); });
+                  var toFetch = manifest.pages.filter(function (path) { return !!shellSet[path]; });
                   progress = { done: 0, total: toFetch.length };
                   phase = 'pages';
                   render();
                   return runPool(toFetch, 4, fetchPage);
                 });
               }).then(function () {
-                deltaSlugs = incrementalSlugs.slice();
                 phase = 'bundle';
                 progress = { done: 0, total: incrementalSlugs.length };
                 render();
@@ -820,30 +845,10 @@
                   }
                   return fetchBundle(abs(bb.url), (typeof bb.size === 'number' && bb.size > 0) ? bb.size : 0, function () {}).then(function (buffer) {
                     if (cancelRequested) throw abortError();
-                    if (!buffer || buffer.byteLength < 4) throw new Error('bundle content');
-                    var view = new DataView(buffer);
-                    var headerLen = view.getUint32(0, false);
-                    if (headerLen <= 0 || 4 + headerLen > buffer.byteLength) throw new Error('bundle header');
-                    var entries = JSON.parse(new TextDecoder('utf-8').decode(new Uint8Array(buffer, 4, headerLen)));
-                    if (!Array.isArray(entries) || !entries.length) throw new Error('bundle entries');
-                    var bodyStart = 4 + headerLen;
-                    var headers = { 'Content-Type': 'text/html; charset=utf-8' };
-                    if (manifest.csp && typeof manifest.csp === 'string') headers['Content-Security-Policy'] = manifest.csp;
-                    return runPool(entries, 8, function (entry) {
-                      if (cancelRequested) throw abortError();
-                      if (!entry || typeof entry.p !== 'string' || typeof entry.o !== 'number' ||
-                          typeof entry.l !== 'number' || entry.o < 0 || entry.l <= 0 ||
-                          bodyStart + entry.o + entry.l > buffer.byteLength) {
-                        throw new Error('bundle entry');
-                      }
-                      var pageBytes = new Uint8Array(buffer, bodyStart + entry.o, entry.l);
-                      return targetCache.put(abs(entry.p), new Response(new Blob([pageBytes], { type: 'text/html; charset=utf-8' }), {
-                        status: 200, headers: headers
-                      }));
-                    }).then(function () {
-                      progress.done += 1;
-                      if (progress.done === progress.total || progress.done % 2 === 0) render();
-                    });
+                    return unpackBundleBuffer(buffer, null, null);
+                  }).then(function () {
+                    progress.done += 1;
+                    if (progress.done === progress.total || progress.done % 2 === 0) render();
                   });
                 });
               }).then(function () {
@@ -908,6 +913,7 @@
             version: manifestVersion,
             versionScheme: manifestVersionScheme,
             bookVersions: manifestBookVersions,
+            assetsKey: manifestAssetsKey,
             updatedAt: Date.now()
           };
           return writePointer(pointer).then(function () {
@@ -921,13 +927,11 @@
             lastError = '';
             lastIsError = false;
             deltaSlugs = [];
-            storageChecked = false;
-            storageText = '';
+            storageMisses = 0;
             render();
-            refreshStorageEstimate();
             cleanupStaleSiteCaches(targetCacheName).then(function () {
               return prunePackageAssets(pointer.manifestURL, pointer.indexURL);
-            }).catch(function () {});
+            }).then(scheduleStorageRefresh).catch(scheduleStorageRefresh);
           });
         });
       }).catch(function (err) {

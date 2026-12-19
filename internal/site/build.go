@@ -307,6 +307,7 @@ func (b *Builder) Build(ctx context.Context) (BuildResult, error) {
 	manifestPages = append(manifestPages, "/offline/", "/offline-search/")
 	manifestAssets := []string{
 		site.AssetJS,
+		"/assets/extras.js?v=" + site.AssetVersion,
 		site.AssetOfflineJS,
 		site.AssetOfflineSiteJS,
 		site.AssetOfflineSearchJS,

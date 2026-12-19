@@ -25,14 +25,19 @@
     var rawQ = trim(params.get('q') || '');
     var qRunes = Array.from(rawQ);
     if (qRunes.length > MAX_QUERY_RUNES) rawQ = qRunes.slice(0, MAX_QUERY_RUNES).join('');
-    var savedFilters = null;
-    try { savedFilters = JSON.parse(localStorage.getItem('sigao.searchFilters') || 'null'); } catch (e) {}
     var testamentParam = params.get('testament');
     var bookParam = params.get('book');
-    if (testamentParam == null && savedFilters && (savedFilters.testament === '旧约' || savedFilters.testament === '新约')) testamentParam = savedFilters.testament;
-    if (bookParam == null && savedFilters && typeof savedFilters.book === 'string') bookParam = savedFilters.book;
     var testament = normalizeTestament(testamentParam || '');
     var book = trim(bookParam || '');
+    if (!rawQ && testamentParam == null && bookParam == null) {
+      try {
+        var savedFilters = JSON.parse(localStorage.getItem('sigao.searchFilters') || 'null');
+        if (savedFilters && typeof savedFilters === 'object') {
+          testament = normalizeTestament(savedFilters.testament || '');
+          book = trim(savedFilters.book || '');
+        }
+      } catch (e) {}
+    }
     var pageNum = positiveInt(params.get('page') || '') || 1;
     if (rawQ && location.pathname !== '/search' && navigator.onLine !== false) {
       // Online cold `?q=` visits use the fast server-rendered search page;
@@ -40,6 +45,9 @@
       location.replace('/search' + location.search + location.hash);
       return;
     }
+    if (resetLink) resetLink.addEventListener('click', function () {
+      try { localStorage.removeItem('sigao.searchFilters'); } catch (e) {}
+    });
     qInput.value = rawQ;
 
     function trim(s) {
@@ -423,8 +431,18 @@
       });
     }
     testSel.value = testament;
+    if (!rawQ) {
+      if (book) {
+        var savedOpt = create('option', '', book);
+        savedOpt.value = book;
+        savedOpt.selected = true;
+        bookSel.appendChild(savedOpt);
+        bookSel.value = book;
+      }
+      if (resetLink) resetLink.hidden = !(testament || book);
+      return;
+    }
     if (resetLink) resetLink.hidden = !(testament || book);
-    if (!rawQ) return;
     loadIndex();
   }
 

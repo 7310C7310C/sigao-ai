@@ -473,6 +473,7 @@ func (s *Service) runGeneration(ctx context.Context, p generationParams, onDelta
 	contentHTML := RenderAnswerHTML(cleanedMD, len(citations)) + RenderCitationsHTML(cleanedMD, citations)
 	if p.basis == "scripture" {
 		citations = []model.Citation{}
+		cleanedMD = citeMarkerSpaceRE.ReplaceAllString(cleanedMD, "")
 		contentHTML = RenderAnswerHTML(cleanedMD, 0)
 	}
 
