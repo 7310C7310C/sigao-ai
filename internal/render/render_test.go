@@ -500,6 +500,7 @@ func TestOfflineTemplatesAndAssets(t *testing.T) {
 		`id="offline-search-form"`, `id="search-q"`, `id="search-testament"`, `id="search-book"`,
 		`id="offline-search-results"`, `name="robots" content="noindex,nofollow"`,
 		`<p class="empty-title">开始搜索</p>`, `请输入书卷名称或经文中的关键词`,
+		`离线时使用已下载的思高圣经全站索引在本机搜索，查询不会发送到网络；联网时使用在线搜索。`,
 		`<script src="` + site.AssetOfflineSearchJS + `" defer></script>`,
 	} {
 		if !strings.Contains(sh, want) {
