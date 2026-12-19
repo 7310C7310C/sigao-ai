@@ -531,6 +531,38 @@ func TestOfflineTemplatesAndAssets(t *testing.T) {
 	}
 }
 
+func TestSearchFiltersApplyImmediatelyWithoutButton(t *testing.T) {
+	r, err := render.New()
+	if err != nil {
+		t.Fatalf("render.New: %v", err)
+	}
+	site := r.Site(&config.Config{SiteURL: "https://sigao.app"})
+	searchHTML, err := r.RenderBytes("search.html", render.SearchPage{
+		Site: site, Title: "搜索", Canonical: site.URL + "/search",
+		Query: "宽恕", FilterTestament: "新约", FilterBook: "matthew", Filtered: true,
+		BookOptions: []render.BookOption{{Slug: "matthew", Name: "玛窦福音", Testament: "新约"}},
+	})
+	if err != nil {
+		t.Fatalf("render search: %v", err)
+	}
+	offlineHTML, err := r.RenderBytes("offline_search.html", render.OfflineSearchPage{
+		Site: site, Title: "离线搜索", Canonical: site.URL + "/offline-search/", SearchIndexURL: "/assets/offline-search-abc.json",
+	})
+	if err != nil {
+		t.Fatalf("render offline_search: %v", err)
+	}
+	for name, html := range map[string]string{"search.html": string(searchHTML), "offline_search.html": string(offlineHTML)} {
+		if strings.Contains(html, "应用筛选") {
+			t.Errorf("%s should not render an apply-filters button", name)
+		}
+		for _, want := range []string{`id="search-testament"`, `id="search-book"`} {
+			if !strings.Contains(html, want) {
+				t.Errorf("%s missing filter control %q", name, want)
+			}
+		}
+	}
+}
+
 func TestRecentBookmarksStaticEmptyStates(t *testing.T) {
 	r, err := render.New()
 	if err != nil {

@@ -61,6 +61,26 @@
       value = trim(value);
       return (value === '旧约' || value === '新约') ? value : '';
     }
+    function saveFilters() {
+      try { localStorage.setItem('sigao.searchFilters', JSON.stringify({ testament: testament, book: book })); } catch (e) {}
+    }
+    function updateURL() {
+      if (!window.history || typeof window.history.replaceState !== 'function') return;
+      var target = buildURL(rawQ, testament, book, 1);
+      if (location.pathname !== '/search') target = location.pathname + target.slice('/search'.length);
+      try { window.history.replaceState(null, '', target + location.hash); } catch (e) {}
+    }
+    function updateReset() {
+      if (!resetLink) return;
+      resetLink.href = rawQ ? buildURL(rawQ, '', '', 1) : '/search';
+      resetLink.hidden = !(testament || book);
+    }
+    function applyFilters() {
+      pageNum = 1;
+      updateReset();
+      if (rawQ) runSearch();
+      else renderEmptyStart();
+    }
     function clearNode(node) {
       while (node.firstChild) node.removeChild(node.firstChild);
     }
@@ -222,7 +242,7 @@
       p.appendChild(a);
       box.appendChild(p);
       results.appendChild(box);
-      if (resetLink) resetLink.hidden = !(testament || book);
+      updateReset();
     }
     function renderNoResults(q) {
       clearNode(results);
@@ -267,10 +287,7 @@
         renderEmptyStart();
         return;
       }
-      if (resetLink) {
-        resetLink.href = buildURL(q, '', '', 1);
-        resetLink.hidden = !(testament || book);
-      }
+      updateReset();
       var normalized = trim(convertT2S(q));
       var fields = normalized ? normalized.split(/\s+/) : [];
       var terms = [];
@@ -430,7 +447,22 @@
         showIndexError();
       });
     }
+    testSel.addEventListener('change', function () {
+      testament = normalizeTestament(testSel.value);
+      book = '';
+      populateBookOptions(testament, book);
+      saveFilters();
+      updateURL();
+      applyFilters();
+    });
+    bookSel.addEventListener('change', function () {
+      book = trim(bookSel.value);
+      saveFilters();
+      updateURL();
+      applyFilters();
+    });
     testSel.value = testament;
+    updateReset();
     if (!rawQ) {
       if (book) {
         var savedOpt = create('option', '', book);
@@ -439,10 +471,9 @@
         bookSel.appendChild(savedOpt);
         bookSel.value = book;
       }
-      if (resetLink) resetLink.hidden = !(testament || book);
+      updateReset();
       return;
     }
-    if (resetLink) resetLink.hidden = !(testament || book);
     loadIndex();
   }
 

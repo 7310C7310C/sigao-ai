@@ -32,7 +32,6 @@
             <option value="">全部书卷</option>
             {{range .BookOptions}}<option value="{{.Slug}}"{{if eq $.FilterBook .Slug}} selected{{end}}>{{.Name}}</option>{{end}}
           </select>
-          <button type="submit" class="btn btn-ghost btn-sm">应用筛选</button>
           {{if .Filtered}}<a class="btn btn-ghost btn-sm" id="search-reset" href="/search?q={{urlquery .Query}}">重置</a>{{end}}
         </div>
       </form>

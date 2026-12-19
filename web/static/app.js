@@ -488,15 +488,19 @@
     function saveFilters() {
       writeJSON(SEARCH_FILTERS_KEY, { testament: testSel.value, book: bookSel.value });
     }
+    function applyFilters() {
+      saveFilters();
+      if (typeof form.requestSubmit === 'function') form.requestSubmit();
+      else form.submit();
+    }
     form.addEventListener('submit', saveFilters);
     var resetLink = document.getElementById('search-reset');
     if (resetLink) resetLink.addEventListener('click', function () { storageRemove(SEARCH_FILTERS_KEY); });
     testSel.addEventListener('change', function () {
       bookSel.value = '';
-      saveFilters();
-      if (typeof form.requestSubmit === 'function') form.requestSubmit();
-      else form.submit();
+      applyFilters();
     });
+    bookSel.addEventListener('change', applyFilters);
     if (form.getAttribute('data-filtered') !== '1' && !(new URLSearchParams(location.search).get('q') || '')) {
       var saved = readJSON(SEARCH_FILTERS_KEY, null);
       if (saved && typeof saved === 'object') {
