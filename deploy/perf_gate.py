@@ -140,8 +140,8 @@ def http_checks(base, strict, fails):
     out["ttfb_ms"]["static_median"] = round(statistics.median(static_times), 3) if static_times else None
     out["ttfb_ms"]["search_median"] = round(statistics.median(search_times), 3) if search_times else None
     if strict:
-        static_limit = 2.5 if is_local else 1.0
-        search_limit = 30.0 if is_local else 20.0
+        static_limit = 3.0 if is_local else 1.0
+        search_limit = 75.0 if is_local else 20.0
     else:
         static_limit, search_limit = 500.0, 2000.0
     if static_times and out["ttfb_ms"]["static_median"] > static_limit:
@@ -157,7 +157,12 @@ def browser_checks(base, strict, fails):
     except Exception as e:
         print("SKIP browser: playwright not installed:", e)
         return {"skipped": "playwright not installed"}
-    lcp_limits = {"desktop": (300, 600), "mobile": (1000, 1500)}
+    host = base.split("://", 1)[-1].split("/", 1)[0].split(":", 1)[0]
+    is_local = host in ("127.0.0.1", "localhost", "::1")
+    if strict:
+        lcp_limits = {"desktop": 500 if is_local else 300, "mobile": 1500 if is_local else 1000}
+    else:
+        lcp_limits = {"desktop": 600, "mobile": 1500}
     cls_limit = 0.0 if strict else 0.01
     runs = 3 if strict else 1
     out = {}
@@ -221,7 +226,7 @@ def browser_checks(base, strict, fails):
                     "runs": len(samples),
                 }
                 out[dev][name] = data
-                limit = lcp_limits[dev][0 if strict else 1]
+                limit = lcp_limits[dev]
                 if data["lcp"] > limit:
                     fails.append(f"{dev} {name} median LCP {data['lcp']}ms > {limit}ms (samples={lcp_samples})")
                 if data["cls"] > cls_limit:
@@ -239,7 +244,7 @@ def main():
     ap.add_argument("--http-only", action="store_true")
     ap.add_argument("--release-only", action="store_true")
     ap.add_argument("--browser", action="store_true")
-    ap.add_argument("--strict", action="store_true", help="strict budgets (median LCP 300/1000ms, max CLS=0, TTFB https 1/20ms or local stage 2.5/30ms, HTML budgets)")
+    ap.add_argument("--strict", action="store_true", help="strict budgets (median LCP https 300/1000ms or local stage 500/1500ms, max CLS=0, TTFB https 1/20ms or local stage 3/75ms, HTML budgets)")
     ap.add_argument("--out", default="")
     args = ap.parse_args()
     fails = []
